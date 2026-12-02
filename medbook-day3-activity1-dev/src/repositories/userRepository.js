@@ -19,8 +19,21 @@ async function findForLoginByEmail(email) {
   return rows[0] || null;
 }
 
+/** BR-14: bệnh nhân phải có hồ sơ và tài khoản role = patient. */
+async function findPatientAccount(patientId) {
+  const rows = await query(
+    `select u.id, u.patient_id as "patientId"
+     from users u join patients p on p.id = u.patient_id
+     where u.patient_id = $1 and u.role = 'patient'
+     limit 1`,
+    [patientId],
+  );
+  return rows[0] || null;
+}
+
 module.exports = {
   listDemoUsers,
   findPublicById,
   findForLoginByEmail,
+  findPatientAccount,
 };

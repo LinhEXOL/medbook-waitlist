@@ -87,6 +87,55 @@ async function updateSlot({ id, startTime, endTime, status }) {
   return rows[0] ? findDetailedById(rows[0].id) : null;
 }
 
+/**
+ * Khóa slot kèm dữ liệu cần cho BR-21, BR-34, BR-42 (findForUpdate cũ chỉ trả id, status).
+ * skipLocked: dùng trong vòng xử lý để không chờ giao dịch khác (AD D-9).
+ */
+async function findForUpdateDetailed(client, slotId, { skipLocked = false } = {}) {
+  const result = await client.query(
+    `select
+       s.id,
+       s.status,
+       s.doctor_id,
+       to_char(s.date, 'YYYY-MM-DD') as date,
+       to_char(s.start_time, 'HH24:MI:SS') as start_time,
+       to_char(s.end_time, 'HH24:MI:SS') as end_time,
+       s.end_time > s.start_time as valid_range,
+       extract(epoch from (
+         ((s.date + s.start_time) at time zone 'Asia/Ho_Chi_Minh') - now()
+       )) / 3600.0 as hours_until_start
+     from slots s
+     where s.id = $1
+     for update${skipLocked ? " skip locked" : ""}`,
+    [slotId],
+  );
+  return result.rows[0] || null;
+}
+
+async function insertSlot(client, { doctorId, date, startTime, endTime, status = "available" }) {
+  const result = await client.query(
+    `insert into slots (doctor_id, date, start_time, end_time, status)
+     values ($1, $2, $3, $4, $5)
+     returning id`,
+    [doctorId, date, startTime, endTime, status],
+  );
+  return result.rows[0];
+}
+
+async function updateSlotTx(client, { id, startTime, endTime, status }) {
+  const result = await client.query(
+    `update slots
+     set
+       start_time = coalesce($2, start_time),
+       end_time = coalesce($3, end_time),
+       status = coalesce($4, status)
+     where id = $1
+     returning id`,
+    [id, startTime || null, endTime || null, status || null],
+  );
+  return result.rows[0] || null;
+}
+
 module.exports = {
   slotSelect,
   listAvailable,
@@ -97,4 +146,7 @@ module.exports = {
   findForUpdate,
   updateStatus,
   updateSlot,
+  findForUpdateDetailed,
+  insertSlot,
+  updateSlotTx,
 };

@@ -70,13 +70,32 @@ async function updateStatus(client, id, status) {
   await client.query("update appointments set status = $2 where id = $1", [id, status]);
 }
 
-async function countActiveBySlot(slotId) {
-  const rows = await query(
-    `select count(*)::int as count from appointments
-     where slot_id = $1 and status in ('booked', 'confirmed')`,
-    [slotId],
-  );
+async function countActiveBySlot(slotId, client = null) {
+  const sql = `select count(*)::int as count from appointments
+     where slot_id = $1 and status in ('booked', 'confirmed')`;
+  // client tùy chọn để dùng trong giao dịch; gọi cũ không truyền client vẫn như trước.
+  const rows = client ? (await client.query(sql, [slotId])).rows : await query(sql, [slotId]);
   return rows[0].count;
+}
+
+/** BR-18, BR-24: bệnh nhân có lịch booked / confirmed giao giờ với slot không (loại chính slot đó). */
+async function hasOverlappingActive(client, { patientId, slotId }) {
+  const result = await client.query(
+    `select exists (
+       select 1
+       from appointments a
+       join slots s2 on s2.id = a.slot_id
+       join slots s on s.id = $2
+       where a.patient_id = $1
+         and a.status in ('booked', 'confirmed')
+         and a.slot_id <> s.id
+         and s2.date = s.date
+         and s2.start_time < s.end_time
+         and s2.end_time > s.start_time
+     ) as overlap`,
+    [patientId, slotId],
+  );
+  return result.rows[0].overlap;
 }
 
 async function confirmBooked(id) {
@@ -96,5 +115,6 @@ module.exports = {
   findForUpdate,
   updateStatus,
   countActiveBySlot,
+  hasOverlappingActive,
   confirmBooked,
 };

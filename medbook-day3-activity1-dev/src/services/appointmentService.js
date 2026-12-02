@@ -1,6 +1,7 @@
 const { getClient } = require("../db/pool");
 const appointmentRepository = require("../repositories/appointmentRepository");
 const slotRepository = require("../repositories/slotRepository");
+const vacancyRepository = require("../repositories/vacancyRepository");
 const { toInt, required } = require("../utils/validate");
 const { httpError } = require("../errors");
 
@@ -68,6 +69,9 @@ async function cancelAppointment({ appointmentId, user }) {
 
     await appointmentRepository.updateStatus(client, id, "cancelled");
     await slotRepository.updateStatus(client, appointment.slot_id, "available");
+    // T07: ghi "lần trống" trong cùng giao dịch hủy lịch (BR-17, BR-35 theo D-3).
+    // Offer Engine xét lần trống này ở giao dịch riêng (worker.tick), phản hồi endpoint không đổi.
+    await vacancyRepository.openVacancy(client, appointment.slot_id, "appointment_cancelled");
     await client.query("commit");
   } catch (error) {
     await client.query("rollback");

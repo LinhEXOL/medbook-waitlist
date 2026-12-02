@@ -3,6 +3,10 @@ const { pool } = require("./pool");
 async function resetData() {
   await pool.query(`
     truncate table
+      slot_offers,
+      waitlist_priority_history,
+      slot_vacancies,
+      waitlist_entries,
       appointments,
       slots,
       doctors,
@@ -90,7 +94,11 @@ async function seed(options = {}) {
           where a.slot_id = slots.id and a.status in ('booked', 'confirmed')
         ) then 'booked'
         else excluded.status
-      end;
+      end
+    where not exists (
+      -- BR-39: không ghi đè slot đang có lần trống mở (gồm slot đang giữ cho đề xuất).
+      select 1 from slot_vacancies v where v.slot_id = slots.id and v.status = 'open'
+    );
   `);
 
   await pool.query(`
@@ -101,7 +109,11 @@ async function seed(options = {}) {
       patient_id = excluded.patient_id,
       slot_id = excluded.slot_id,
       status = excluded.status,
-      type = excluded.type;
+      type = excluded.type
+    where not exists (
+      -- BR-39: không kích hoạt lại lịch mẫu trên slot đang có lần trống mở.
+      select 1 from slot_vacancies v where v.slot_id = excluded.slot_id and v.status = 'open'
+    );
 
     select setval('patients_id_seq', coalesce((select max(id) from patients), 1));
     select setval('users_id_seq', coalesce((select max(id) from users), 1));
