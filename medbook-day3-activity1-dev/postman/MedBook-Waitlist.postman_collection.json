@@ -1,0 +1,1139 @@
+{
+  "info": {
+    "_postman_id": "d6a386f2-352e-4d31-bd58-d9331f75d8f1",
+    "name": "MedBook - Waiting List API (Day03 demo)",
+    "description": "Bộ request demo tính năng Danh sách chờ và Đề xuất lịch khám.\n\nTrước mỗi lần demo, nạp lại dữ liệu mẫu:\n`docker compose exec app npm run db:seed:demo`\n\nSau đó chạy lần lượt các folder 0 đến 4 (hoặc Run collection). Đăng nhập demo bằng header `X-Demo-User-Id`: staff Mai = 2, Nhi = 5, An = 1.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Tính ngày theo giờ Việt Nam (BR-32) để body luôn hợp lệ dù demo vào ngày nào.",
+          "const vn = new Date(Date.now() + 7 * 3600 * 1000);",
+          "const iso = (d) => d.toISOString().slice(0, 10);",
+          "const plus = (n) => iso(new Date(vn.getTime() + n * 86400000));",
+          "pm.collectionVariables.set(\"today\", plus(0));",
+          "pm.collectionVariables.set(\"tomorrow\", plus(1));",
+          "pm.collectionVariables.set(\"in14days\", plus(14));"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4300"
+    },
+    {
+      "key": "staffUserId",
+      "value": "2"
+    },
+    {
+      "key": "nhiUserId",
+      "value": "5"
+    },
+    {
+      "key": "anUserId",
+      "value": "1"
+    },
+    {
+      "key": "workerWaitMs",
+      "value": "6000"
+    },
+    {
+      "key": "today",
+      "value": ""
+    },
+    {
+      "key": "tomorrow",
+      "value": ""
+    },
+    {
+      "key": "in14days",
+      "value": ""
+    },
+    {
+      "key": "nhiEntryId",
+      "value": ""
+    },
+    {
+      "key": "slotAcceptId",
+      "value": ""
+    },
+    {
+      "key": "nhiOfferId",
+      "value": ""
+    },
+    {
+      "key": "anOfferId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Chuẩn bị",
+      "description": "Kiểm tra server đang chạy và xem các tài khoản demo.",
+      "item": [
+        {
+          "name": "0.1 Health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Server đang chạy (200)\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Kết nối được database\", () => pm.expect(pm.response.json().ok).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.2 Danh sách tài khoản demo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/demo-users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "demo-users"
+              ]
+            },
+            "description": "Id trong danh sách này là giá trị dùng cho header X-Demo-User-Id."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Có tài khoản staff và bệnh nhân\", () => {",
+                  "  const users = pm.response.json().data;",
+                  "  pm.expect(users.some((u) => u.role === \"staff\"), \"thiếu staff\").to.be.true;",
+                  "  pm.expect(users.some((u) => u.role === \"patient\"), \"thiếu bệnh nhân\").to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Staff quản lý danh sách chờ (US-01, US-02)",
+      "description": "Staff xem danh sách chờ đã có dữ liệu mẫu, rồi thêm Phạm Thảo Nhi với mức ưu tiên Khẩn.",
+      "item": [
+        {
+          "name": "1.1 Staff xem danh sách chờ",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{staffUserId}}",
+                "description": "Điều phối viên Mai (staff)"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/staff/waitlist",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "staff",
+                "waitlist"
+              ]
+            },
+            "description": "N-02. Dữ liệu mẫu từ `npm run db:seed:demo`: 4 mục đang chờ, 1 mục đã hủy."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Có sẵn dữ liệu mẫu (ít nhất 4 mục)\", () => {",
+                  "  pm.expect(pm.response.json().data.length >= 4, \"chưa nạp dữ liệu demo? chạy: npm run db:seed:demo\").to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.2 Staff lọc mục đang chờ",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{staffUserId}}",
+                "description": "Điều phối viên Mai (staff)"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/staff/waitlist?status=waiting",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "staff",
+                "waitlist"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "waiting"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Chỉ trả về mục waiting\", () => {",
+                  "  pm.expect(pm.response.json().data.every((e) => e.status === \"waiting\")).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.3 Staff thêm Phạm Thảo Nhi vào danh sách chờ",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{staffUserId}}",
+                "description": "Điều phối viên Mai (staff)"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/staff/waitlist",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "staff",
+                "waitlist"
+              ]
+            },
+            "description": "N-01. Nhi chờ khám Tim mạch, bác sĩ bất kỳ, mức 1 (Khẩn). BR-15: đến ngày tối đa 30 ngày. BR-36: bắt buộc lý do mức ưu tiên.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patientId\": 4,\n  \"specializationId\": 1,\n  \"doctorId\": null,\n  \"fromDate\": \"{{today}}\",\n  \"toDate\": \"{{in14days}}\",\n  \"preferredType\": \"in_person\",\n  \"priority\": 1,\n  \"priorityReason\": \"Theo chỉ định BS, cần tái khám sớm\",\n  \"note\": \"Có thể đến bất kỳ buổi nào\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+                  "const entry = pm.response.json().data;",
+                  "pm.collectionVariables.set(\"nhiEntryId\", entry.id);",
+                  "pm.test(\"Mục mới ở trạng thái waiting, mức ưu tiên 1\", () => {",
+                  "  pm.expect(entry.status).to.eql(\"waiting\");",
+                  "  pm.expect(entry.priority).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.4 Lỗi: thêm trùng mục chờ (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{staffUserId}}",
+                "description": "Điều phối viên Mai (staff)"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/staff/waitlist",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "staff",
+                "waitlist"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patientId\": 4,\n  \"specializationId\": 1,\n  \"fromDate\": \"{{today}}\",\n  \"toDate\": \"{{in14days}}\",\n  \"priority\": 2,\n  \"priorityReason\": \"Thêm lần hai\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"409 Conflict: mỗi bệnh nhân chỉ một mục đang chờ cho một chuyên khoa\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.5 Lỗi: thiếu lý do mức ưu tiên (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{staffUserId}}",
+                "description": "Điều phối viên Mai (staff)"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/staff/waitlist",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "staff",
+                "waitlist"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patientId\": 5,\n  \"specializationId\": 1,\n  \"fromDate\": \"{{today}}\",\n  \"toDate\": \"{{in14days}}\",\n  \"priority\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 Bad Request (BR-36)\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.6 Lỗi: bệnh nhân gọi API của staff (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{nhiUserId}}",
+                "description": "Bệnh nhân Phạm Thảo Nhi"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/staff/waitlist",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "staff",
+                "waitlist"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"403 Forbidden\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Có slot trống, bệnh nhân chấp nhận (US-07, US-10, US-11)",
+      "description": "Staff tạo slot mới cho BS. Phạm Mạnh Hùng (Tim mạch). Worker tự chọn người phù hợp nhất (Nhi, mức 1) và giữ slot. Nhi chấp nhận, slot thành lịch khám.",
+      "item": [
+        {
+          "name": "2.1 Staff tạo slot mới (ngày mai 11:00)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{staffUserId}}",
+                "description": "Điều phối viên Mai (staff)"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/slots",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "slots"
+              ]
+            },
+            "description": "Tạo slot ghi một 'lần trống' trong cùng giao dịch. Request này chờ vài giây (biến workerWaitMs) để worker kịp gửi đề xuất.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"doctorId\": 1,\n  \"date\": \"{{tomorrow}}\",\n  \"startTime\": \"11:00\",\n  \"endTime\": \"11:30\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"slotAcceptId\", pm.response.json().data.id);",
+                  "",
+                  "// Chờ worker (vòng xử lý danh sách chờ) gửi đề xuất cho slot vừa tạo.",
+                  "const waitMs = Number(pm.collectionVariables.get(\"workerWaitMs\") || 6000);",
+                  "setTimeout(() => {}, waitMs);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.2 Staff xem đề xuất đang chờ phản hồi",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{staffUserId}}",
+                "description": "Điều phối viên Mai (staff)"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/staff/offers?status=pending",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "staff",
+                "offers"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "pending"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Có đề xuất cho Phạm Thảo Nhi\", () => {",
+                  "  const found = pm.response.json().data.find((o) => o.patientName === \"Phạm Thảo Nhi\");",
+                  "  pm.expect(Boolean(found), \"chưa có đề xuất, đợi vài giây rồi Send lại\").to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.3 Nhi xem đề xuất của mình",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{nhiUserId}}",
+                "description": "Bệnh nhân Phạm Thảo Nhi"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/my-offers?status=pending",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "my-offers"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "pending"
+                }
+              ]
+            },
+            "description": "N-09. Lưu id đề xuất vào biến nhiOfferId cho bước sau. Có expiresAt (hạn phản hồi 30 phút)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const offers = pm.response.json().data;",
+                  "pm.test(\"Có 1 đề xuất đang chờ\", () => {",
+                  "  pm.expect(offers.length >= 1, \"chưa có đề xuất, đợi vài giây rồi Send lại\").to.be.true;",
+                  "});",
+                  "if (offers.length) pm.collectionVariables.set(\"nhiOfferId\", offers[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.4 Lỗi: bệnh nhân khác chấp nhận hộ (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{anUserId}}",
+                "description": "Bệnh nhân Nguyễn Minh An"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/my-offers/{{nhiOfferId}}/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "my-offers",
+                "{{nhiOfferId}}",
+                "accept"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"in_person\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"403 Forbidden: đề xuất không phải của An\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.5 Nhi chấp nhận đề xuất",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{nhiUserId}}",
+                "description": "Bệnh nhân Phạm Thảo Nhi"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/my-offers/{{nhiOfferId}}/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "my-offers",
+                "{{nhiOfferId}}",
+                "accept"
+              ]
+            },
+            "description": "N-10. Slot đang giữ chuyển thành lịch khám của Nhi (trạng thái booked, chờ staff xác nhận).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"in_person\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.6 Nhi xem lịch của tôi",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{nhiUserId}}",
+                "description": "Bệnh nhân Phạm Thảo Nhi"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/my-appointments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "my-appointments"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Có lịch khám từ đề xuất\", () => {",
+                  "  pm.expect(pm.response.json().data.length >= 1).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.7 Lỗi: chấp nhận lại lần nữa (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{nhiUserId}}",
+                "description": "Bệnh nhân Phạm Thảo Nhi"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/my-offers/{{nhiOfferId}}/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "my-offers",
+                "{{nhiOfferId}}",
+                "accept"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"in_person\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"409 Conflict: đề xuất không còn chờ phản hồi\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Có slot trống, bệnh nhân từ chối (US-12)",
+      "description": "Staff tạo slot cho BS. Hoàng Anh Tuấn (Tim mạch). Người tiếp theo trong hàng là Nguyễn Minh An. An từ chối, An quay lại hàng chờ.",
+      "item": [
+        {
+          "name": "3.1 Staff tạo slot mới (ngày mai 16:30)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{staffUserId}}",
+                "description": "Điều phối viên Mai (staff)"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/slots",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "slots"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"doctorId\": 4,\n  \"date\": \"{{tomorrow}}\",\n  \"startTime\": \"16:30\",\n  \"endTime\": \"17:00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+                  "",
+                  "// Chờ worker (vòng xử lý danh sách chờ) gửi đề xuất cho slot vừa tạo.",
+                  "const waitMs = Number(pm.collectionVariables.get(\"workerWaitMs\") || 6000);",
+                  "setTimeout(() => {}, waitMs);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.2 An xem đề xuất của mình",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{anUserId}}",
+                "description": "Bệnh nhân Nguyễn Minh An"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/my-offers?status=pending",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "my-offers"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "pending"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const offers = pm.response.json().data;",
+                  "pm.test(\"Có 1 đề xuất đang chờ\", () => {",
+                  "  pm.expect(offers.length >= 1, \"chưa có đề xuất, đợi vài giây rồi Send lại\").to.be.true;",
+                  "});",
+                  "if (offers.length) pm.collectionVariables.set(\"anOfferId\", offers[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.3 An từ chối đề xuất",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{anUserId}}",
+                "description": "Bệnh nhân Nguyễn Minh An"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/my-offers/{{anOfferId}}/decline",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "my-offers",
+                "{{anOfferId}}",
+                "decline"
+              ]
+            },
+            "description": "N-11. Slot được nhả ra, hệ thống mời người tiếp theo (nếu còn).",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.4 Staff xem đề xuất đã bị từ chối",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{staffUserId}}",
+                "description": "Điều phối viên Mai (staff)"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/staff/offers?status=declined",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "staff",
+                "offers"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "declined"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Có đề xuất bị An từ chối\", () => {",
+                  "  pm.expect(pm.response.json().data.some((o) => o.patientName === \"Nguyễn Minh An\")).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.5 Staff xem lại danh sách chờ",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{staffUserId}}",
+                "description": "Điều phối viên Mai (staff)"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/staff/waitlist?status=waiting,offered,scheduled",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "staff",
+                "waitlist"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "waiting,offered,scheduled"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json().data;",
+                  "pm.test(\"Nhi đã có lịch (scheduled)\", () => {",
+                  "  pm.expect(data.find((e) => e.patientName === \"Phạm Thảo Nhi\").status).to.eql(\"scheduled\");",
+                  "});",
+                  "pm.test(\"An quay lại hàng chờ (waiting)\", () => {",
+                  "  pm.expect(data.find((e) => e.patientName === \"Nguyễn Minh An\" && e.specialization === \"Tim mạch\").status).to.eql(\"waiting\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Kiểm tra lỗi đầu vào",
+      "description": "Các trường hợp lỗi phổ biến, trả về mã lỗi rõ ràng thay vì 500.",
+      "item": [
+        {
+          "name": "4.1 Lỗi: ngày lọc sai định dạng (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{staffUserId}}",
+                "description": "Điều phối viên Mai (staff)"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/staff/offers?date=2026-02-31",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "staff",
+                "offers"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "2026-02-31"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 Bad Request (CR-10)\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.2 Lỗi: đề xuất không tồn tại (404)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Demo-User-Id",
+                "value": "{{nhiUserId}}",
+                "description": "Bệnh nhân Phạm Thảo Nhi"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/my-offers/99999/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "my-offers",
+                "99999",
+                "accept"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"in_person\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 Not Found\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.3 Lỗi: không gửi header đăng nhập (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/my-offers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "my-offers"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401 Unauthorized\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

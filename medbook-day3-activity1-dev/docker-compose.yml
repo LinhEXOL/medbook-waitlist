@@ -23,6 +23,8 @@ services:
       PORT: 4300
       DATABASE_URL: postgres://medbook:medbook@db:5432/medbook
       DEMO_AUTH_ENABLED: "true"
+      # Demo: worker quét danh sách chờ mỗi 3 giây (mặc định 10 giây).
+      WAITLIST_TICK_SECONDS: "3"
     ports:
       - "4300:4300"
     depends_on:
