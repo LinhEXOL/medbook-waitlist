@@ -1,6 +1,6 @@
 # Nội dung trình bày Activity 1 (5 phút)
 
-Theo mục Deliverables của WB-3 Activity 1. Các quyết định ghi `[CẦN XÁC NHẬN]` trong Development Package do AI đề xuất thay nhóm, nhóm cần xác nhận trước khi trình bày.
+Theo mục Deliverables của WB-3 Activity 1. Các quyết định AI đề xuất trong Development Package đã được nhóm xác nhận.
 
 ## 1. Task thực hiện
 
@@ -35,4 +35,4 @@ Theo mục Deliverables của WB-3 Activity 1. Các quyết định ghi `[CẦN 
 
 - AI đánh giá **6/6 tiêu chí Đạt** và đề xuất **PASS – Ready for QA**.
 - Điều kiện: chạy lại `npm ci && npm test && npm run lint` trên máy thật, vì sandbox không có npm nên test chạy bằng shim.
-- Quyết định cuối: `[CẦN XÁC NHẬN]` của nhóm.
+- Quyết định cuối của nhóm: **PASS – Ready for QA**, có điều kiện chạy lại test và lint trên máy thật.

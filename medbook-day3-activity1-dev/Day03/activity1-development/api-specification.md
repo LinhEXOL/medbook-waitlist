@@ -147,6 +147,6 @@ Request `{}`. Response `200 { data: offer (như N-09, status "declined") }`. L�
 | Nội dung | Blueprint | Code | Ghi chú |
 |---|---|---|---|
 | N-03, N-04, N-05, N-07, N-08, N-12, N-13 | Có | **Chưa có** | Ngoài coding task đã chọn (CT-05 N-07, CT-06, CT-07, CT-08) |
-| Thông báo khi chấp nhận đề xuất đã bị thu hồi | AC-11.6 / AC-11.11 ghi "Khung giờ không còn khả dụng" | "Đề xuất không còn chờ phản hồi" (theo BR-37 / Q42) | Mâu thuẫn tài liệu, CR-03 `[CẦN XÁC NHẬN]` |
+| Thông báo khi chấp nhận đề xuất đã bị thu hồi | AC-11.6 / AC-11.11 ghi "Khung giờ không còn khả dụng" | "Đề xuất không còn chờ phản hồi" (theo BR-37 / Q42) | Mâu thuẫn tài liệu, CR-03: nhóm quyết giữ theo BR-37 |
 | Pha T2 (hết hạn mục chờ, BR-28) | Có trong `tick()` | Không có | N-02 vẫn hiển thị `expired`; truy vấn chọn ứng viên tự loại mục quá hạn |
 | N-01 lý do mức ưu tiên | `priorityReason` | `priorityReason` bắt buộc cả khi để mặc định mức 3 | Theo BR-36 "mỗi lần gán" |

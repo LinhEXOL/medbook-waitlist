@@ -34,7 +34,7 @@ CT-02 "Tự động đề xuất khi slot trống" (US-05), kèm phần tối th
 | 2 | Business Rules và Acceptance Criteria liên quan đã được hiện thực | **Đạt** | Mục 3 ở trên; bảng AC → test trong `unit-test-report.md` mục 4; các AC thiếu đều thuộc phần ngoài phạm vi hoặc đã ghi nhận |
 | 3 | Unit Tests đã được thực thi và đạt yêu cầu | **Đạt** (có điều kiện môi trường) | 40/40 pass (14 test cũ không sửa + 26 test mới, gồm 6 test đồng thời); coverage 91,28%. Điều kiện: chạy bằng shim, chưa chạy với `express` / `pg` thật |
 | 4 | Code Review đã hoàn thành | **Đạt** | `review-report.md`: 12 issue (4 Major, 8 Minor), có quyết định cho từng issue, chạy lại test sau khi sửa |
-| 5 | Không còn Critical Issue chưa được xử lý | **Đạt** | Không có issue Critical. 4 issue Major: CR-01, CR-02, CR-04 (1) đã sửa có test chứng minh; CR-03 là mâu thuẫn tài liệu về thông báo lỗi, chờ nhóm quyết |
+| 5 | Không còn Critical Issue chưa được xử lý | **Đạt** | Không có issue Critical. 4 issue Major: CR-01, CR-02, CR-04 (1) đã sửa có test chứng minh; CR-03 là mâu thuẫn tài liệu về thông báo lỗi, nhóm quyết giữ theo BR-37 |
 | 6 | Các hạn chế, giả định và rủi ro còn lại đã được ghi nhận | **Đạt** | Mục 5, 6 dưới đây; `development-context.md` mục 7; `review-report.md` mục 9 |
 
 ### Tóm tắt những gì đã hoàn thành
@@ -104,12 +104,12 @@ Bằng chứng hiện có đáp ứng cả 6 tiêu chí; không còn issue Criti
 
 | Nội dung | Giá trị |
 |---|---|
-| Quyết định | `[CẦN XÁC NHẬN]` PASS – Ready for QA / FAIL – Return to Development |
-| Người quyết định | `[CẦN XÁC NHẬN]` |
-| Ngày | `[CẦN XÁC NHẬN]` |
-| Lý do | `[CẦN XÁC NHẬN]` |
-| Ngoại lệ được chấp nhận | `[CẦN XÁC NHẬN]` (ví dụ CR-05 theo R-12) |
-| Kết quả `npm ci && npm test && npm run lint` trên máy nhóm | `[CẦN XÁC NHẬN]` |
+| Quyết định | **PASS – Ready for QA** (có điều kiện) |
+| Người quyết định | Nhóm |
+| Ngày | 2026-12-02 |
+| Lý do | 6/6 tiêu chí Đạt; 40/40 unit test pass; các issue Major đã sửa hoặc đã có quyết định; app chạy được và demo trọn luồng. |
+| Ngoại lệ được chấp nhận | CR-03 (giữ thông báo theo BR-37), CR-05 theo R-12, các issue TECH DEBT còn lại trong review-report.md |
+| Kết quả `npm ci && npm test && npm run lint` trên máy nhóm | App build và chạy được bằng Docker trên máy nhóm. Điều kiện còn lại: chạy `npm test` và `npm run lint` trên máy thật trước khi QA bắt đầu. |
 
 ## 9. Development Package
 

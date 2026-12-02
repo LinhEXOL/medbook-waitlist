@@ -120,8 +120,8 @@ Dữ liệu chung: seed MedBook (5 bệnh nhân, 3 staff, 6 bác sĩ). Mỗi tes
 
 ## Human Review (Human điền)
 
-- Các Unit Tests đã kiểm chứng đúng hành vi của coding task chưa? `[CẦN XÁC NHẬN]`
-- Business Rules quan trọng đã được bao phủ chưa? `[CẦN XÁC NHẬN]`
-- Có test nào phụ thuộc vào implementation thay vì behavior không? `[CẦN XÁC NHẬN]` (gợi ý của AI: các test đặt `expires_at` bằng SQL và đọc bảng `slot_offers` trực tiếp phụ thuộc lược đồ dữ liệu)
-- Có trường hợp quan trọng nào chưa được kiểm thử? `[CẦN XÁC NHẬN]` (xem mục 4, 6)
-- Nhóm đã sẵn sàng chuyển sang Code Review chưa? `[CẦN XÁC NHẬN]`
+- Các Unit Tests đã kiểm chứng đúng hành vi của coding task chưa? Đạt. Test gọi qua API và kiểm kết quả, gồm cả trường hợp đồng thời.
+- Business Rules quan trọng đã được bao phủ chưa? Đạt. Các BR cốt lõi của CT-02 đều có test (bảng AC → test ở trên).
+- Có test nào phụ thuộc vào implementation thay vì behavior không? Có vài test đặt `expires_at` bằng SQL và đọc bảng `slot_offers` trực tiếp. Nhóm chấp nhận vì không có cách khác để giả lập hết hạn 30 phút trong test.
+- Có trường hợp quan trọng nào chưa được kiểm thử? Có, đã liệt kê ở mục 4 và 6; để lại cho Activity 2 (QA).
+- Nhóm đã sẵn sàng chuyển sang Code Review chưa? Sẵn sàng.

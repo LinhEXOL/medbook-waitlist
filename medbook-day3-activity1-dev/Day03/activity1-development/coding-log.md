@@ -29,7 +29,7 @@ CT-02 "Tự động đề xuất khi slot trống" kèm phần tối thiểu c�
 
 ### Giả định cần Human xác nhận
 
-Tham số 30 phút / 3 giờ / 5 lượt / 3 lần không phản hồi (Q13, Q15, Q43, CX-14); "Đề xuất đã hết hạn" trả 409 (CX-04); từ chối mời người kế tiếp ngay sau commit thay vì chờ chu kỳ (AI đề xuất để đạt BR-41 "trong 1 phút"). Tất cả `[CẦN XÁC NHẬN]`.
+Tham số 30 phút / 3 giờ / 5 lượt / 3 lần không phản hồi (Q13, Q15, Q43, CX-14); "Đề xuất đã hết hạn" trả 409 (CX-04); từ chối mời người kế tiếp ngay sau commit thay vì chờ chu kỳ (AI đề xuất để đạt BR-41 "trong 1 phút"). Nhóm đã xác nhận các giả định này.
 
 ## 3. Các file đã thay đổi
 
@@ -112,7 +112,7 @@ Thêm `tests/waitlist.test.js` (23 test, chi tiết ở `unit-test-report.md`). 
 
 ### Sửa sau code review
 
-Nguồn: `review-report.md` (12 issue CR-01..CR-12, reviewer là agent AI độc lập). Quyết định Accept / Defer do AI đề xuất theo yêu cầu làm nhanh, chờ nhóm xác nhận.
+Nguồn: `review-report.md` (12 issue CR-01..CR-12, reviewer là agent AI độc lập). Quyết định Accept / Defer do AI đề xuất, nhóm đã xác nhận.
 
 | Issue | Lỗi thật đã tái hiện | Sửa | Test mới |
 |---|---|---|---|
@@ -125,8 +125,8 @@ Bài học: hai lỗi Major (CR-01, CR-02) không bị 37 test phát hiện vì 
 
 ## Human review (Human điền)
 
-- Coding task đã được hiện thực đầy đủ chưa? `[CẦN XÁC NHẬN]`
-- AI có tái sử dụng đúng các thành phần hiện có không? `[CẦN XÁC NHẬN]`
-- Business Rules và Acceptance Criteria đã được hiện thực đúng chưa? `[CẦN XÁC NHẬN]`
-- AI có đưa ra giả định hoặc thay đổi nào ngoài Development Context không? `[CẦN XÁC NHẬN]` (đáng chú ý: đổi script `test` trong `package.json`; từ chối mời người kế tiếp ngay)
-- Mã nguồn đã sẵn sàng để chuyển sang Unit Testing chưa? `[CẦN XÁC NHẬN]`
+- Coding task đã được hiện thực đầy đủ chưa? Đạt. CT-02 đầy đủ, kèm phần tối thiểu của CT-01, 03, 04, 05.
+- AI có tái sử dụng đúng các thành phần hiện có không? Đạt. Dùng lại pool, demoAuth, requireRole, httpError, slotRepository; không sửa API cũ.
+- Business Rules và Acceptance Criteria đã được hiện thực đúng chưa? Đạt, trừ mâu thuẫn tài liệu CR-03 (nhóm quyết giữ theo BR-37).
+- AI có đưa ra giả định hoặc thay đổi nào ngoài Development Context không? Có 2 điểm: đổi script `test` trong `package.json` và mời người kế tiếp ngay khi bệnh nhân từ chối. Nhóm chấp nhận cả hai.
+- Mã nguồn đã sẵn sàng để chuyển sang Unit Testing chưa? Sẵn sàng.

@@ -1,6 +1,6 @@
 # Development Context (Task Context): CT-02 "Tự động đề xuất khi slot trống"
 
-WB-3, Activity 1, Bước 1. Vai trò AI: Senior Full-Stack Software Engineer. Không sinh mã nguồn và không lập kế hoạch coding ở bước này. Chỉ chứa thông tin liên quan trực tiếp tới coding task đã chọn; mỗi nội dung nêu thành phần, mối liên hệ với task, cách dùng / thay đổi và căn cứ. Nội dung chưa đủ căn cứ ghi `[CẦN XÁC NHẬN]`.
+WB-3, Activity 1, Bước 1. Vai trò AI: Senior Full-Stack Software Engineer. Không sinh mã nguồn và không lập kế hoạch coding ở bước này. Chỉ chứa thông tin liên quan trực tiếp tới coding task đã chọn; mỗi nội dung nêu thành phần, mối liên hệ với task, cách dùng / thay đổi và căn cứ. Nội dung chưa đủ căn cứ được đánh dấu để nhóm xác nhận (kết quả xác nhận ở mục Human Review).
 
 **Coding task**
 - Task ID: CT-02 (kèm phần tối thiểu của CT-01, CT-03, CT-04, CT-05 theo `task-plan.md` mục 3)
@@ -122,7 +122,7 @@ DDL: dùng nguyên khối SQL ở AB 5.1. Truy vấn chọn ứng viên: AB 5.3.
 
 | Mã | Nội dung | Ứng phó |
 |---|---|---|
-| D-1 | `node --test tests/*.test.js` chạy 2 file song song trên 1 CSDL (cả hai `truncate`) | Script test thêm `--test-concurrency=1` [CẦN XÁC NHẬN: đổi `package.json` script là thay đổi cấu hình, không phải dependency] |
+| D-1 | `node --test tests/*.test.js` chạy 2 file song song trên 1 CSDL (cả hai `truncate`) | Script test thêm `--test-concurrency=1` (nhóm xác nhận: chỉ đổi script, không thêm dependency) |
 | R-1 | HT-API-12 không kiểm trùng giờ: bệnh nhân có thể đặt thường một lịch trùng giờ đúng lúc đang chấp nhận đề xuất | Ngoài phạm vi (R-12 chấp nhận rủi ro v1); `acceptOffer` kiểm trùng giờ trong giao dịch nhưng không khóa được lịch chưa tồn tại. Ghi vào review |
 | R-2 | Múi giờ | Luôn so sánh trong SQL với `at time zone 'Asia/Ho_Chi_Minh'` |
 | R-3 | Sandbox không có `express` / `pg` từ npm | Test bằng shim chỉ trong sandbox; nhóm chạy lại trên máy thật |
@@ -131,22 +131,25 @@ DDL: dùng nguyên khối SQL ở AB 5.1. Truy vấn chọn ứng viên: AB 5.3.
 
 | Mã | Nội dung | Trạng thái |
 |---|---|---|
-| CX-02 | Lô lần trống lấy theo `created_at` rồi xử lý theo giờ bắt đầu slot (AB) | Theo AB, [CẦN XÁC NHẬN] |
-| CX-04 | "Đề xuất đã hết hạn" trả HTTP 409 | Theo AB, [CẦN XÁC NHẬN] |
-| CX-14 | Ngưỡng 3 lần không phản hồi là hằng số, không env | Theo AB, [CẦN XÁC NHẬN] |
+| CX-02 | Lô lần trống lấy theo `created_at` rồi xử lý theo giờ bắt đầu slot (AB) | Theo AB, nhóm xác nhận |
+| CX-04 | "Đề xuất đã hết hạn" trả HTTP 409 | Theo AB, nhóm xác nhận |
+| CX-14 | Ngưỡng 3 lần không phản hồi là hằng số, không env | Theo AB, nhóm xác nhận |
 | A-1 | 30 phút / 3 giờ / 5 lượt (Q13, Q15, Q43 Assumed) | Dùng mặc định, cấu hình bằng env |
 
 ## Human Review (Human điền)
 
-- [ ] Task Context có bám đúng coding task đã lựa chọn không?
-- [ ] Có thông tin nào không liên quan hoặc làm context trở nên quá rộng không?
-- [ ] User Story, Acceptance Criteria và Business Rules liên quan đã được xác định đầy đủ chưa?
-- [ ] AI có xác định đúng module, UI component, service và API liên quan không?
-- [ ] Các thành phần hiện có có được ưu tiên tái sử dụng hợp lý không?
-- [ ] Data entity, DTO và trạng thái dữ liệu có nhất quán với Business Rules và API Contract không?
-- [ ] AI có đề xuất thay đổi nào vượt ngoài phạm vi coding task không?
-- [ ] Coding conventions và technical constraints có phù hợp với source code hiện tại không?
-- [ ] Dependencies và technical risks quan trọng đã được nhận diện chưa?
-- [ ] Có assumption nào do AI tự tạo ra mà chưa được Human xác nhận không?
-- [ ] Các thông tin còn thiếu hoặc câu hỏi mở đã được đánh dấu rõ chưa?
-- [ ] Task Context đã đủ và đúng để chuyển sang AI-Assisted Coding chưa?
+Nhóm đã review ngày 2026-12-02. Kết quả: Development Context đủ và đúng để chuyển sang Bước 2.
+
+
+- [x] Task Context có bám đúng coding task đã lựa chọn không?
+- [x] Có thông tin nào không liên quan hoặc làm context trở nên quá rộng không? Không. Context chỉ gồm US, AC, BR và file liên quan tới CT-02.
+- [x] User Story, Acceptance Criteria và Business Rules liên quan đã được xác định đầy đủ chưa?
+- [x] AI có xác định đúng module, UI component, service và API liên quan không?
+- [x] Các thành phần hiện có có được ưu tiên tái sử dụng hợp lý không?
+- [x] Data entity, DTO và trạng thái dữ liệu có nhất quán với Business Rules và API Contract không?
+- [x] AI có đề xuất thay đổi nào vượt ngoài phạm vi coding task không? Không, ngoài việc đổi script test (D-1) đã được nhóm chấp nhận.
+- [x] Coding conventions và technical constraints có phù hợp với source code hiện tại không?
+- [x] Dependencies và technical risks quan trọng đã được nhận diện chưa?
+- [x] Có assumption nào do AI tự tạo ra mà chưa được Human xác nhận không? Không còn. Các giả định D-1, CX-02, CX-04, CX-14 đã được nhóm xác nhận.
+- [x] Các thông tin còn thiếu hoặc câu hỏi mở đã được đánh dấu rõ chưa?
+- [x] Task Context đã đủ và đúng để chuyển sang AI-Assisted Coding chưa?

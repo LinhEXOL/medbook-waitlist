@@ -60,10 +60,10 @@ Rủi ro chính đã nhận diện: đồng thời (hai bệnh nhân / hai vòng
 
 | Câu hỏi | Kết quả |
 |---|---|
-| Feature đã được phân rã thành các task hợp lý chưa? | `[CẦN XÁC NHẬN]` |
-| Mỗi task có phạm vi rõ ràng và có thể triển khai độc lập không? | `[CẦN XÁC NHẬN]` |
-| Các dependency giữa các task đã chính xác chưa? | `[CẦN XÁC NHẬN]` |
-| Coding Task được chọn có phù hợp với thời lượng workshop không? | `[CẦN XÁC NHẬN]` (lưu ý: phạm vi kèm theo của CT-01, 03, 04, 05 lớn hơn một task đơn) |
-| Task có bám sát User Story và Acceptance Criteria không? | `[CẦN XÁC NHẬN]` |
-| Có task nào vượt ngoài phạm vi feature không? | `[CẦN XÁC NHẬN]` |
-| Nhóm đã thống nhất Coding Task sẽ triển khai chưa? | `[CẦN XÁC NHẬN]` |
+| Feature đã được phân rã thành các task hợp lý chưa? | Đạt. 8 task chia theo lát dọc, mỗi task gắn User Story và AC rõ ràng. |
+| Mỗi task có phạm vi rõ ràng và có thể triển khai độc lập không? | Đạt. Riêng CT-03 đến CT-08 cần CT-02 xong trước, đã thể hiện ở cột dependency. |
+| Các dependency giữa các task đã chính xác chưa? | Đạt. CT-01 là nền, CT-02 là lõi, các task còn lại phụ thuộc CT-02. |
+| Coding Task được chọn có phù hợp với thời lượng workshop không? | Chấp nhận. Phạm vi lớn hơn một task đơn, nhưng nhóm đồng ý làm phần tối thiểu của CT-01, 03, 04, 05 để demo được trọn luồng. |
+| Task có bám sát User Story và Acceptance Criteria không? | Đạt. CT-02 bám US-05 và AC-05.x. |
+| Có task nào vượt ngoài phạm vi feature không? | Không. Thông báo SMS/email và đổi lịch đã ghi ngoài phạm vi. |
+| Nhóm đã thống nhất Coding Task sẽ triển khai chưa? | Đã thống nhất: CT-02, kèm phần tối thiểu của CT-01, 03, 04, 05. |
