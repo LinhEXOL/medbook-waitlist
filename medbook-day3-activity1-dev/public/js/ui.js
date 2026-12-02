@@ -68,7 +68,9 @@ export function monogram(name) {
 /* Trạng thái slot và trạng thái lịch hẹn dùng chung chữ "booked" nhưng
    mang nghĩa khác nhau, nên tách hai hàm để nhãn không bị lẫn. */
 
-export function slotChip(status) {
+export function slotChip(status, held = false) {
+  // US-18: slot đang giữ cho đề xuất (BR-22, BR-34) có nhãn riêng.
+  if (held) return '<span class="chip chip--pending">Đang giữ cho đề xuất</span>';
   return status === "available"
     ? '<span class="chip chip--open">Còn trống</span>'
     : '<span class="chip chip--busy">Đã đặt</span>';
@@ -148,4 +150,12 @@ export function onClick(node, selector, handler) {
       }
     });
   });
+}
+
+export function offerChip(status) {
+  if (status === "accepted") return '<span class="chip chip--done">Đã chấp nhận</span>';
+  if (status === "pending") return '<span class="chip chip--pending">Đang chờ phản hồi</span>';
+  if (status === "expired") return '<span class="chip chip--off">Hết hạn</span>';
+  if (status === "revoked") return '<span class="chip chip--off">Đã thu hồi</span>';
+  return '<span class="chip chip--off">Đã từ chối</span>';
 }

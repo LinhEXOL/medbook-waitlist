@@ -191,6 +191,17 @@
           <section class="panel">
             <header class="panel-head">
               <div>
+                <h2>Đề xuất lịch khám</h2>
+                <p>Khung giờ trống được giữ cho bạn từ danh sách chờ. Hãy phản hồi trước khi hết hạn.</p>
+              </div>
+              <button id="refreshMyOffers" class="btn btn--quiet" type="button">Tải lại</button>
+            </header>
+            <div id="myOffers" class="offer-list"></div>
+          </section>
+
+          <section class="panel">
+            <header class="panel-head">
+              <div>
                 <h2>Lịch của tôi</h2>
                 <p>Theo dõi trạng thái và hủy lịch khi cần.</p>
               </div>
@@ -255,6 +266,92 @@
               </form>
 
               <div id="manageSlots" class="rail-wrap"></div>
+            </section>
+          </div>
+
+          <div class="cols">
+            <section id="waitlistPanel" class="panel">
+              <header class="panel-head">
+                <div>
+                  <h2>Danh sách chờ</h2>
+                  <p>Thêm bệnh nhân chờ khám; hệ thống tự mời khi có khung giờ trống.</p>
+                </div>
+                <button id="refreshWaitlist" class="btn btn--quiet" type="button">Tải lại</button>
+              </header>
+
+              <form id="waitlistForm" class="newslot">
+                <label class="field">
+                  <span class="field-label">Bệnh nhân</span>
+                  <select id="wlPatient" required></select>
+                </label>
+                <label class="field">
+                  <span class="field-label">Chuyên khoa</span>
+                  <select id="wlSpecialization" required></select>
+                </label>
+                <label class="field">
+                  <span class="field-label">Bác sĩ (không bắt buộc)</span>
+                  <select id="wlDoctor"></select>
+                </label>
+                <div class="newslot-times">
+                  <label class="field">
+                    <span class="field-label">Từ ngày</span>
+                    <input id="wlFrom" type="date" required />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Đến ngày</span>
+                    <input id="wlTo" type="date" required />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Hình thức</span>
+                    <select id="wlType">
+                      <option value="in_person">Khám trực tiếp</option>
+                      <option value="online">Tư vấn online</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="newslot-times">
+                  <label class="field">
+                    <span class="field-label">Mức ưu tiên</span>
+                    <select id="wlPriority">
+                      <option value="3">3 · Thường</option>
+                      <option value="2">2 · Cao</option>
+                      <option value="1">1 · Khẩn</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Lý do mức ưu tiên</span>
+                    <input id="wlReason" maxlength="200" placeholder="Theo chỉ định bác sĩ" required />
+                  </label>
+                </div>
+                <label class="field">
+                  <span class="field-label">Ghi chú (không ghi chẩn đoán)</span>
+                  <input id="wlNote" maxlength="200" />
+                </label>
+                <button type="submit" class="btn btn--primary btn--block">Thêm vào danh sách chờ</button>
+              </form>
+
+              <div id="waitlistList" class="offer-list"></div>
+            </section>
+
+            <section id="offerPanel" class="panel panel--rail">
+              <header class="panel-head">
+                <div>
+                  <h2>Đề xuất</h2>
+                  <p>Đề xuất đã gửi cho bệnh nhân và kết quả.</p>
+                </div>
+                <div class="controls controls--tight">
+                  <select id="offerStatusFilter" aria-label="Trạng thái đề xuất">
+                    <option value="">Tất cả</option>
+                    <option value="pending">Đang chờ phản hồi</option>
+                    <option value="accepted">Đã chấp nhận</option>
+                    <option value="declined">Đã từ chối</option>
+                    <option value="expired">Hết hạn</option>
+                    <option value="revoked">Đã thu hồi</option>
+                  </select>
+                  <button id="refreshStaffOffers" class="btn btn--quiet" type="button">Tải lại</button>
+                </div>
+              </header>
+              <div id="staffOffers" class="rail-wrap"></div>
             </section>
           </div>
         </section>

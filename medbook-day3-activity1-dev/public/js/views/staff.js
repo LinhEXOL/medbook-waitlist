@@ -1,6 +1,7 @@
 import { state, labels } from "../state.js";
 import { api, el, escapeHtml, toast, updateMetric } from "../api.js";
 import { appointmentChip, onClick, renderRail, slotChip } from "../ui.js";
+import { loadHeldSlotIds } from "./waitlist.js";
 
 export function renderSlotDoctorOptions() {
   el("slotDoctor").innerHTML = state.doctors.length
@@ -77,7 +78,10 @@ export async function loadManageSlots() {
   if (state.user.role !== "staff") return;
 
   const date = el("staffDate").value;
-  const slots = await api(`/api/slots${date ? `?date=${encodeURIComponent(date)}` : ""}`);
+  const [slots] = await Promise.all([
+    api(`/api/slots${date ? `?date=${encodeURIComponent(date)}` : ""}`),
+    loadHeldSlotIds(),
+  ]);
   updateMetric(
     "availableSlotMetric",
     slots.filter((slot) => slot.status === "available").length,
@@ -94,14 +98,19 @@ export async function loadManageSlots() {
           <span class="rail-meta">Phòng ${escapeHtml(slot.room)} · ${escapeHtml(slot.specialization)}</span>
         </span>
         <span class="rail-actions">
-          ${slotChip(slot.status)}
-          <button
+          ${slotChip(slot.status, state.heldSlotIds.has(slot.id))}
+          ${
+            // BR-34: slot đang giữ cho đề xuất không hiện thao tác chặn / mở lại.
+            state.heldSlotIds.has(slot.id)
+              ? ""
+              : `<button
             class="btn btn--quiet btn--sm"
             data-toggle-slot="${escapeHtml(slot.id)}"
             data-status="${slot.status === "available" ? "booked" : "available"}"
           >
             ${slot.status === "available" ? "Chặn giờ" : "Mở lại"}
-          </button>
+          </button>`
+          }
         </span>
       `,
     }),

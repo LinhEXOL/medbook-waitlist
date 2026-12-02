@@ -1325,3 +1325,17 @@ select {
     scroll-behavior: auto !important;
   }
 }
+
+/* Danh sách chờ và đề xuất (Session 3) */
+.offer-list { display: grid; gap: 10px; }
+.offer-card {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line, #d9dde3);
+  border-radius: 10px;
+}
+.offer-card-title { font-weight: 600; }
+.offer-card-meta { font-size: 0.9em; opacity: 0.85; }
+.offer-card-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.offer-countdown { font-variant-numeric: tabular-nums; font-weight: 600; }

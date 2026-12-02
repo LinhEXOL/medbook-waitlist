@@ -4,6 +4,7 @@ export const state = {
   specializations: [],
   doctors: [],
   selectedDoctorId: null,
+  heldSlotIds: new Set(),
 };
 
 export const labels = {
@@ -16,3 +17,21 @@ export const labels = {
   online: "Tư vấn online",
   available: "Còn trống",
 };
+
+export const offerLabels = {
+  pending: "Đang chờ phản hồi",
+  accepted: "Đã chấp nhận",
+  declined: "Đã từ chối",
+  expired: "Hết hạn",
+  revoked: "Đã thu hồi",
+};
+
+export const waitlistLabels = {
+  waiting: "Đang chờ",
+  offered: "Đã gửi đề xuất",
+  scheduled: "Đã xếp lịch",
+  cancelled: "Đã hủy",
+  expired: "Hết hạn",
+};
+
+export const priorityLabels = { 1: "Khẩn", 2: "Cao", 3: "Thường" };
