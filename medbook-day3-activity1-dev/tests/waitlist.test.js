@@ -134,6 +134,10 @@ test("AC-05.1 hủy lịch tạo đề xuất cho bệnh nhân phù hợp và gi
     [[slotId, "Phạm Thảo Nhi", "pending"]],
   );
   assert.equal((await request("/api/staff/offers?date=2026-13-99x", { user: STAFF })).status, 400);
+  // CR-10: ngày đúng định dạng nhưng không có thật cũng phải là 400, không phải 500.
+  const badDate = await request("/api/staff/offers?date=2026-13-45", { user: STAFF });
+  assert.equal(badDate.status, 400);
+  assert.equal(badDate.body.error, "Ngày không hợp lệ");
   assert.equal((await request("/api/staff/offers", { user: 5 })).status, 403);
 });
 
@@ -396,8 +400,9 @@ test("BR-22 chấp nhận và đặt thường chen cùng lúc trên slot đang 
   assert.deepEqual(rows, [{ patient_id: 4 }]);
 });
 
-// AC-05.12, BR-40, D-6
-test("AC-05.12 hai vòng tick chạy đồng thời: mỗi slot và mỗi bệnh nhân tối đa một đề xuất chờ", async () => {
+// AC-05.12, BR-40, D-6. Lưu ý (CR-04): tick() thứ hai bị cờ chống chạy chồng bỏ qua, nên phần
+// kiểm đồng thời thật là hai processOpenVacancies() chạy song song bên dưới.
+test("AC-05.12 xét lần trống đồng thời: mỗi slot và mỗi bệnh nhân tối đa một đề xuất chờ", async () => {
   await addToWaitlist(4);
   await addToWaitlist(5);
   const a = await bookedSlot({ start: "10:00", end: "10:30" });
@@ -600,4 +605,67 @@ test("AC-06.10 hai lần xử lý hết hạn đồng thời: một đề xuất
   await Promise.all([processOpenVacancies(), processOpenVacancies()]);
   assert.equal((await sql("select count(*)::int as n from slot_offers where status = 'pending'"))[0].n, 1);
   assert.ok(await pendingOfferFor(4));
+});
+
+// AC-11.11 (b), BR-34, Q51 (CR-01, CR-04)
+test("AC-11.11 (b) staff đổi giờ slot đang giữ: đề xuất thu hồi, slot về available, không mời tiếp", async () => {
+  await addToWaitlist(4);
+  await addToWaitlist(5);
+  const { slotId, appointmentId } = await bookedSlot();
+  await cancel(appointmentId);
+  await worker.tick();
+  const [first] = await sql("select id from slot_offers where status = 'pending'");
+
+  const res = await request(`/api/slots/${slotId}`, {
+    method: "PUT",
+    user: STAFF,
+    body: { startTime: "11:00", endTime: "11:30" },
+  });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.startTime, "11:00");
+  assert.equal(res.body.data.status, "available");
+  assert.deepEqual((await sql("select status, reason from slot_offers where id = $1", [first.id]))[0], {
+    status: "revoked",
+    reason: "slot_changed",
+  });
+
+  await worker.tick();
+  assert.equal((await sql("select count(*)::int as n from slot_offers where status = 'pending'"))[0].n, 0);
+  const book = await request("/api/appointments", { method: "POST", user: 1, body: { slotId } });
+  assert.equal(book.status, 201, "slot đặt được theo luồng thường");
+});
+
+// BR-34 (CR-02): "Chặn giờ" slot đang giữ
+test("BR-34 staff chặn giờ slot đang giữ: đề xuất thu hồi, slot giữ booked kể cả sau khi lần trống kết thúc", async () => {
+  await addToWaitlist(4);
+  const { slotId, appointmentId } = await bookedSlot();
+  await cancel(appointmentId);
+  await worker.tick();
+  const offer = await pendingOfferFor(4);
+
+  const res = await request(`/api/slots/${slotId}`, { method: "PUT", user: STAFF, body: { status: "booked" } });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.status, "booked");
+  assert.deepEqual((await sql("select status, reason from slot_offers where id = $1", [offer.id]))[0], {
+    status: "revoked",
+    reason: "slot_changed",
+  });
+
+  await worker.tick();
+  assert.deepEqual((await sql("select status from slots where id = $1", [slotId]))[0], { status: "booked" });
+  assert.equal((await sql("select count(*)::int as n from slot_vacancies where slot_id = $1 and status = 'open'", [slotId]))[0].n, 0);
+  const decline = await request(`/api/my-offers/${offer.id}/decline`, { method: "POST", user: 5, body: {} });
+  assert.equal(decline.status, 409);
+});
+
+// BR-31: bệnh nhân không từ chối được đề xuất của người khác (CR-04)
+test("BR-31 từ chối đề xuất của người khác nhận 403", async () => {
+  await addToWaitlist(4);
+  const { appointmentId } = await bookedSlot();
+  await cancel(appointmentId);
+  await worker.tick();
+  const offer = await pendingOfferFor(4);
+  const res = await request(`/api/my-offers/${offer.id}/decline`, { method: "POST", user: 1, body: {} });
+  assert.equal(res.status, 403);
+  assert.equal((await pendingOfferFor(4)).id, offer.id);
 });

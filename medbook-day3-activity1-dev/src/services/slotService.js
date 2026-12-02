@@ -64,6 +64,7 @@ async function releaseOpenVacancy(client, slotId) {
   }
   const vacancy = await vacancyRepository.findOpenBySlotForUpdate(client, slotId);
   if (vacancy) await vacancyRepository.close(client, vacancy.id, "slot_changed");
+  return Boolean(vacancy);
 }
 
 async function updateSlot({ id, startTime, endTime, status }) {
@@ -85,20 +86,33 @@ async function updateSlot({ id, startTime, endTime, status }) {
     }
     if (!slot) throw httpError(404, "Không tìm thấy khung giờ");
 
-    const changesStatus = Boolean(normalizedStatus) && normalizedStatus !== slot.status;
     const changesTime = Boolean(startTime) || Boolean(endTime);
-    // BR-34: slot đang giữ cho đề xuất (hoặc đang chờ xét) bị mở lại / chặn / đổi giờ.
-    if (changesStatus || changesTime) await releaseOpenVacancy(client, slotId);
+    // BR-34: slot đang giữ cho đề xuất (hoặc đang chờ xét) bị mở lại, chặn giờ hoặc đổi giờ.
+    // "Chặn giờ" (status = booked) trên slot đang giữ cũng phải thu hồi đề xuất, nếu không
+    // thao tác của staff bị hoàn tác khi lần trống kết thúc (CR-02). Đặt available cho slot
+    // vốn đã available thì không đụng lần trống đang chờ xét (D-10, G-8).
+    const reopens = normalizedStatus === "available" && slot.status === "booked";
+    const blocks = normalizedStatus === "booked";
+    const released =
+      changesTime || reopens || blocks ? await releaseOpenVacancy(client, slotId) : false;
+
+    // CR-01, Q51: chỉ đổi giờ một slot đang giữ (booked, không lịch hoạt động) thì sau khi thu hồi
+    // slot trở về available, không mở lần trống mới (AC-11.11 b, BR-34 "không mời tiếp").
+    let status = normalizedStatus;
+    if (released && !normalizedStatus && slot.status === "booked") {
+      const active = await appointmentRepository.countActiveBySlot(slotId, client);
+      if (active === 0) status = "available";
+    }
 
     const row = await slotRepository.updateSlotTx(client, {
       id: slotId,
       startTime,
       endTime,
-      status: normalizedStatus,
+      status,
     });
 
     // D-10: chỉ ghi lần trống khi slot thật sự chuyển booked -> available (cause slot_reopened).
-    if (slot.status === "booked" && normalizedStatus === "available") {
+    if (reopens) {
       await vacancyRepository.openVacancy(client, slotId, "slot_reopened");
     }
     return row.id;

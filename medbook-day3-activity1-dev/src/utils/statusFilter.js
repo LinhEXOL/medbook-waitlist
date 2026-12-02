@@ -13,4 +13,11 @@ function parseStatuses(raw, allowed, fallback) {
   return list;
 }
 
-module.exports = { parseStatuses };
+/** Ngày dạng YYYY-MM-DD và có thật (CR-10: 2026-13-45 không được tới CSDL). */
+function isValidIsoDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+module.exports = { parseStatuses, isValidIsoDate };

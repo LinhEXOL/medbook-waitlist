@@ -7,7 +7,7 @@ const appointmentRepository = require("../repositories/appointmentRepository");
 const config = require("../config/waitlist");
 const { toInt } = require("../utils/validate");
 const { httpError } = require("../errors");
-const { parseStatuses } = require("../utils/statusFilter");
+const { parseStatuses, isValidIsoDate } = require("../utils/statusFilter");
 
 const TYPES = ["in_person", "online"];
 const OFFER_STATUSES = ["pending", "accepted", "declined", "expired", "revoked"];
@@ -292,7 +292,7 @@ async function listMyOffers({ patientId, status }) {
 
 /** N-06 (US-07, US-18; BR-31). */
 async function listOffersForStaff({ status, date }) {
-  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw httpError(400, "Ngày không hợp lệ");
+  if (date && !isValidIsoDate(date)) throw httpError(400, "Ngày không hợp lệ");
   return offerRepository.listForStaff({
     statuses: parseStatuses(status, OFFER_STATUSES, null),
     date: date || null,
