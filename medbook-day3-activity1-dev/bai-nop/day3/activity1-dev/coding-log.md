@@ -63,7 +63,20 @@ Commit `feat(waitlist): batch 3 - worker, new endpoints, feature error handler, 
 
 ## Bước 4: test
 
-Thêm `tests/waitlist.test.js` (23 test, chi tiết ở `unit-test-report.md`). Kết quả cuối: **37/37 pass** (14 cũ + 23 mới), coverage dòng 91,05%.
+Thêm `tests/waitlist.test.js` (23 test, chi tiết ở `unit-test-report.md`). Kết quả trước review: 37/37 pass (14 cũ + 23 mới), coverage dòng 91,05%. Sau review: 40/40 (xem mục dưới).
+
+## Fixes from review (Bước 5.2)
+
+Nguồn: `review-report.md` (12 issue CR-01..CR-12, reviewer là agent AI độc lập). Quyết định Accept / Defer do AI đề xuất theo yêu cầu làm nhanh, chờ nhóm xác nhận.
+
+| Issue | Lỗi thật đã tái hiện | Sửa | Test mới |
+|---|---|---|---|
+| CR-01 | Đổi giờ slot đang giữ: đề xuất bị thu hồi nhưng slot kẹt `booked`, không lịch, không lần trống (đặt thường nhận 409 mãi) | `updateSlot` trả slot về `available` khi chỉ đổi giờ slot đang giữ (Q51) | AC-11.11 (b) |
+| CR-02 | "Chặn giờ" slot đang giữ trả 200 nhưng đề xuất vẫn chờ; khi lần trống kết thúc, slot bị trả về `available`, mất thao tác chặn | `status = booked` trên slot có lần trống mở thu hồi đề xuất và đóng lần trống | BR-34 chặn giờ |
+| CR-04 | Test AC-05.12 tưởng kiểm hai `tick()` song song nhưng lần hai bị cờ chống chạy chồng bỏ qua | Sửa mô tả; thêm test 403 khi từ chối đề xuất của người khác | BR-31 decline 403 |
+| CR-10 | `?date=2026-13-45` trả 500 thay vì 400 | `isValidIsoDate` trong `src/utils/statusFilter.js` | assert trong AC-05.1 |
+
+Bài học: hai lỗi Major (CR-01, CR-02) không bị 37 test phát hiện vì test chỉ đi nhánh "mở lại slot" của BR-34; review đọc code tìm ra nhánh "đổi giờ" và "chặn giờ". Kết quả sau sửa: `npm test` 40/40 pass.
 
 ## Developer decisions (Human điền)
 

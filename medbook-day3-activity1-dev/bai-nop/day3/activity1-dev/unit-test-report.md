@@ -19,24 +19,25 @@ node --test --test-concurrency=1 --experimental-test-coverage tests/*.test.js
 
 | Lần chạy | Tổng | Pass | Fail | Thời gian |
 |---|---|---|---|---|
-| `npm test` (sau commit test cuối) | 37 | 37 | 0 | khoảng 2,5 giây |
+| `npm test` trước review | 37 | 37 | 0 | khoảng 2,5 giây |
+| `npm test` sau khi sửa issue review (CR-01, 02, 04, 10) | 40 | 40 | 0 | khoảng 2,6 giây |
 
 14 test cũ trong `tests/api.test.js` không bị sửa và vẫn pass sau mỗi đợt triển khai.
 
-### Độ bao phủ (dòng / nhánh / hàm)
+### Độ bao phủ (dòng / nhánh / hàm), lần chạy 40 test
 
 | File | Dòng | Nhánh | Hàm | Dòng chưa phủ chính |
 |---|---|---|---|---|
 | `src/services/offerService.js` | 88,1% | 86,2% | 90,0% | `handleVacancyFailure` (D-8), nhánh lỗi `23505` trong `processOpenVacancies` |
 | `src/services/waitlistService.js` | 94,8% | 77,8% | 100% | vài nhánh kiểm ngày |
-| `src/services/slotService.js` | 95,5% | 82,1% | 87,5% | `normalizeStatus` trạng thái sai |
+| `src/services/slotService.js` | 96,0% | 88,9% | 87,5% | `normalizeStatus` trạng thái sai |
 | `src/worker.js` | 86,0% | 69,2% | 100% | nhánh log lỗi T1 / T3, `start()` khi đang tắt |
 | `src/repositories/offerRepository.js` | 98,7% | 70,4% | 100% | |
 | `src/repositories/waitlistRepository.js` | 95,5% | 73,9% | 93,3% | |
 | `src/repositories/vacancyRepository.js` | 86,7% | 66,7% | 85,7% | `recordFailure`, nhánh lỗi `openVacancy` |
 | `src/middleware/featureErrorHandler.js` | 70,8% | 60,0% | 100% | nhánh `23505` → 409 và 500 |
 | `src/routes/offers.routes.js`, `waitlist.routes.js` | 97,5% / 100% | | | |
-| **Tất cả file** | **91,05%** | **80,93%** | **86,44%** | |
+| **Tất cả file** | **91,28%** | **81,40%** | **86,67%** | |
 
 ## 3. Test case và dữ liệu
 
@@ -67,6 +68,9 @@ Dữ liệu chung: seed MedBook (5 bệnh nhân, 3 staff, 6 bác sĩ). Mỗi tes
 | 21 | N-01 kiểm dữ liệu | US-01; BR-14, 15, 16, 36, 40 | 400 cho từng lỗi, 403 bệnh nhân gọi, 201 + lịch sử ưu tiên, 409 trùng, N-02 lọc trạng thái sai 400 | Pass |
 | 22 | BR-17 thêm slot / mở lại slot chặn giờ | BR-17, 35; D-10 | Cả hai slot có đề xuất; phản hồi `POST /api/slots` vẫn `available` | Pass |
 | 23 | `worker.start()` | D-6, ADR-009 | Vòng thật tạo đề xuất trong khoảng 3 giây | Pass |
+| 24 | AC-11.11 (b) đổi giờ slot đang giữ (thêm sau review CR-01) | AC-11.11; BR-34; Q51 | Đề xuất `revoked`; slot `available`; không mời tiếp; đặt thường được | Pass |
+| 25 | Chặn giờ slot đang giữ (thêm sau review CR-02) | BR-34 | Đề xuất `revoked`; slot giữ `booked` sau `tick`; không còn lần trống mở | Pass |
+| 26 | Từ chối đề xuất của người khác (thêm sau review CR-04) | BR-31 | 403, đề xuất vẫn chờ | Pass |
 
 ## 4. Bảng AC → test
 
@@ -91,7 +95,7 @@ Dữ liệu chung: seed MedBook (5 bệnh nhân, 3 staff, 6 bác sĩ). Mỗi tes
 | AC-11.6 | **Chưa có** | Thu hồi bởi staff (N-07, US-08) ngoài phạm vi |
 | AC-11.7 | 12 | |
 | AC-11.8 | 13 | |
-| AC-11.11 | 14 | Chỉ nhánh (a) mở lại; nhánh đổi giờ chưa có test riêng |
+| AC-11.11 | 14, 24, 25 | (a) mở lại, (b) đổi giờ, chặn giờ |
 | AC-11.12 | **Chưa có** | AC gốc là chấp nhận đồng thời với thu hồi (N-07 ngoài phạm vi); test 15 kiểm biến thể chấp nhận đồng thời với đặt thường |
 | AC-06.1, 06.3 | 16 | |
 | AC-06.2 | **Chưa có** | Hủy mục chờ (N-04, N-13) ngoài phạm vi |
