@@ -1,4 +1,4 @@
-// Kiểm thử chức năng danh sách chờ (Session 3, T18). Viết từ Acceptance Criteria
+// Kiểm thử chức năng danh sách chờ (WB-3 Activity 1, Bước 3). Viết từ Acceptance Criteria
 // (bai-nop/day2/activity1-requirement/AcceptanceCriteria.md), không suy ra từ code (nguyên tắc VIII).
 // Vòng xử lý được gọi trực tiếp bằng worker.tick() để kết quả xác định (AD D-11).
 const test = require("node:test");

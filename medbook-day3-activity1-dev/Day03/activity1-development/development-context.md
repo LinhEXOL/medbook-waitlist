@@ -1,16 +1,22 @@
-# Development Context: Selected Task "Luồng P1 đầu cuối của Waiting List"
+# Development Context (Task Context): CT-02 "Tự động đề xuất khi slot trống"
 
-Bước 2 của Activity 1 (Session 3), tương ứng Bước 1 "Xây dựng Development Context" trong WB-3. Chỉ chứa thông tin liên quan trực tiếp tới Selected Task T01..T18 trong `task-plan.md`. Mỗi mục có nguồn. Nội dung chưa đủ căn cứ ghi `[CẦN XÁC NHẬN]`.
+WB-3, Activity 1, Bước 1. Vai trò AI: Senior Full-Stack Software Engineer. Không sinh mã nguồn và không lập kế hoạch coding ở bước này. Chỉ chứa thông tin liên quan trực tiếp tới coding task đã chọn; mỗi nội dung nêu thành phần, mối liên hệ với task, cách dùng / thay đổi và căn cứ. Nội dung chưa đủ căn cứ ghi `[CẦN XÁC NHẬN]`.
+
+**Coding task**
+- Task ID: CT-02 (kèm phần tối thiểu của CT-01, CT-03, CT-04, CT-05 theo `task-plan.md` mục 3)
+- Task name: Tự động đề xuất khi slot trống
+- Task objective: khi slot trống, hệ thống chọn bệnh nhân phù hợp nhất trong danh sách chờ, giữ chỗ và gửi đề xuất; bệnh nhân chấp nhận / từ chối; hết hạn thì mời người kế tiếp
+- Related User Story: US-05 (chính); US-01, 02, 06, 07, 10, 11, 12, 18
 
 Nguồn viết tắt: **RQ** = `bai-nop/day2/activity1-requirement/`, **AB** = `bai-nop/day2/activity2-architecture/ArchitectureBlueprint.md`, **AD** = `.../ArchitectureDecision.md`, **CTX** = `context/boi-canh-chung/`.
 
-## 1. Mục tiêu và phạm vi
+## 1. Requirement, User Story và Acceptance Criteria liên quan
 
 | Nội dung | Chi tiết | Nguồn |
 |---|---|---|
 | Mục tiêu | Khi một slot trở nên trống (hủy lịch, mở lại slot đang chặn, thêm slot mới), hệ thống tự chọn bệnh nhân phù hợp nhất trong danh sách chờ, giữ chỗ và gửi đề xuất trong ứng dụng; bệnh nhân chấp nhận / từ chối trong 30 phút; hết hạn thì mời người kế tiếp | RQ BusinessProblem, BR-17..BR-26; AB 2.1 |
-| Trong phạm vi | T01..T18: migration, 3 repository, `offerService`, `waitlistService` (tạo, liệt kê), hook ở `cancelAppointment` / `createSlot` / `updateSlot`, `worker.tick()` (T1 hết hạn đề xuất, T3 xét lần trống), endpoint N-01, N-02, N-06, N-09, N-10, N-11, UI tối thiểu, test | `task-plan.md` mục 6 |
-| Ngoài phạm vi | N-03, N-04, N-05, N-07, N-08, N-12, N-13; pha T2 (hết hạn mục chờ, BR-28); ADR file; tài liệu `doc/` | `task-plan.md` T19..T24 |
+| Trong phạm vi | Migration, 3 repository, `offerService`, `waitlistService` (tạo, liệt kê), hook ở `cancelAppointment` / `createSlot` / `updateSlot`, `worker.tick()` (T1 hết hạn đề xuất, T3 xét lần trống), endpoint N-01, N-02, N-06, N-09, N-10, N-11, UI tối thiểu, test | `task-plan.md` mục 3 |
+| Ngoài phạm vi | N-03, N-04, N-05, N-07, N-08, N-12, N-13; pha T2 (hết hạn mục chờ, BR-28); ADR file; tài liệu `doc/` | `task-plan.md` CT-05 (N-07), CT-06, CT-07, CT-08 |
 | User Story | US-01, 02, 05, 06, 07, 10, 11, 12, 18 (một phần) | RQ UserStories |
 | AC chính | AC-05.1..05.7, AC-05.9, AC-05.10, AC-06.1, 06.4, 06.5, AC-11.1..11.9, AC-11.11, AC-11.12 | RQ AcceptanceCriteria |
 
@@ -53,7 +59,9 @@ Nguồn viết tắt: **RQ** = `bai-nop/day2/activity1-requirement/`, **AB** = `
 | HT-BR-10 | Chỉ staff xác nhận `booked → confirmed` | Lịch từ đề xuất xác nhận như lịch thường |
 | HT-BR-14, 15, 16 | Staff thêm slot, sửa slot (không mở lại slot có lịch hoạt động → 409), chặn giờ | Giữ thứ tự lỗi 400 / 409 / 404, giữ cả hành vi `id` trong body ghi đè (HT-GAP-07, không sửa) |
 
-## 3. Module, file, hàm liên quan
+## 3. Module, màn hình, UI component; service, API, utility; file mã nguồn cần xem xét
+
+Cột "Liên hệ với task" là mối liên hệ; "Cách dùng" là dự kiến tái sử dụng / thay đổi; "Nguồn" là căn cứ.
 
 | Thành phần | Liên hệ với task | Cách dùng | Nguồn |
 |---|---|---|---|
@@ -74,7 +82,7 @@ Nguồn viết tắt: **RQ** = `bai-nop/day2/activity1-requirement/`, **AB** = `
 | `public/js/views/patient.js` | Thẻ đề xuất | Extend | Code |
 | `public/js/views/login.js` `state.users` | Chọn bệnh nhân khi thêm mục chờ | Reuse (lọc `role = patient`) | Code, AB 1.2 |
 
-## 4. Dữ liệu, DTO, trạng thái
+## 4. Data entity, DTO và trạng thái dữ liệu
 
 | Thực thể | Trạng thái | Chuyển trạng thái chính | Nguồn |
 |---|---|---|---|
@@ -87,17 +95,9 @@ DTO bệnh nhân (N-09): `id, status, reason (chỉ khi conflict), doctorName, s
 
 DDL: dùng nguyên khối SQL ở AB 5.1. Truy vấn chọn ứng viên: AB 5.3.
 
-## 5. Chiến lược lập trình
+## 5. Coding conventions và technical constraints
 
-| Câu hỏi | Quyết định | Nguồn |
-|---|---|---|
-| Offer Engine được gọi ở đâu? | Không gọi đồng bộ từ service cũ. Service cũ chỉ ghi "lần trống" (outbox) trong giao dịch gốc; `worker.tick()` (mỗi 10 giây, trong tiến trình web) gọi `offerService.processOpenVacancies()`. Từ chối gọi lại `processVacancy` ngay sau commit để mời người kế tiếp không phải chờ chu kỳ | AD ADR-008, ADR-009, D-3 |
-| Giao dịch và khóa | Mỗi lần trống xử lý trong một giao dịch; thứ tự khóa: lịch → slot → đề xuất → mục chờ → lần trống; slot khóa `for update skip locked` trong vòng xử lý; mục chờ chọn `for update of w skip locked`; mọi chuyển trạng thái `update ... where status = '...' returning` | AD D-9, AB 3.4, nguyên tắc V |
-| Sweeper | `tick()` = T1 (`expireDueOffers`, mỗi đề xuất một giao dịch) + T3 (`processOpenVacancies`). Cờ chống chạy chồng, `try/catch`, `setInterval(...).unref()`. Chu kỳ `WAITLIST_TICK_SECONDS` (1..59, mặc định 10). Test gọi `tick()` trực tiếp, không qua `start()` | AD D-5, D-6, D-11 |
-| Lỗi | Router mới có `featureErrorHandler`: lỗi có `statusCode` giữ nguyên; `23505` → 409 "Dữ liệu vừa được thay đổi bởi thao tác khác, vui lòng thử lại"; còn lại → 500 "Lỗi hệ thống, vui lòng thử lại" | AD D-7 |
-| Hết hạn khi có phản hồi trước khi T1 chạy | Chấp nhận / từ chối so `expires_at < now()` và trả 409 "Đề xuất đã hết hạn"; không tự xử lý hết hạn trong request (để T1 làm) | RQ BR-23, Q34 |
-
-## 6. Ràng buộc (8 nguyên tắc, CTX 10) áp dụng cho task
+### 5.1 Ràng buộc (8 nguyên tắc, CTX 10) áp dụng cho task
 
 | Nguyên tắc | Áp dụng cụ thể |
 |---|---|
@@ -110,7 +110,7 @@ DDL: dùng nguyên khối SQL ở AB 5.1. Truy vấn chọn ứng viên: AB 5.3.
 | VII. Tài liệu trước | Khi phát hiện tài liệu sai trong lúc code: ghi vào `coding-log.md` và mục "Cần xác nhận", không tự đổi rule |
 | VIII. Test từ AC | `tests/waitlist.test.js` viết theo AC, mỗi test có chú thích AC; có test đồng thời |
 
-## 7. Quy ước lập trình (rút từ code hiện có)
+### 5.2 Quy ước lập trình (rút từ code hiện có)
 
 - CommonJS, `async/await`, dấu chấm phẩy, nháy kép, 2 khoảng trắng.
 - Route: `try { res.json({ data }) } catch (error) { next(error) }`; tạo mới trả `201`.
@@ -118,7 +118,7 @@ DDL: dùng nguyên khối SQL ở AB 5.1. Truy vấn chọn ứng viên: AB 5.3.
 - Repository: SQL nhiều dòng trong template string, đổi tên cột sang camelCase bằng `as "camelCase"`, ngày `to_char(..., 'YYYY-MM-DD')`, giờ `to_char(..., 'HH24:MI')`.
 - Hàm repository dùng trong giao dịch nhận `client` làm tham số đầu.
 
-## 8. Dependency và rủi ro kỹ thuật
+## 6. Dependencies và technical risks
 
 | Mã | Nội dung | Ứng phó |
 |---|---|---|
@@ -127,7 +127,7 @@ DDL: dùng nguyên khối SQL ở AB 5.1. Truy vấn chọn ứng viên: AB 5.3.
 | R-2 | Múi giờ | Luôn so sánh trong SQL với `at time zone 'Asia/Ho_Chi_Minh'` |
 | R-3 | Sandbox không có `express` / `pg` từ npm | Test bằng shim chỉ trong sandbox; nhóm chạy lại trên máy thật |
 
-## 9. Giả định và câu hỏi cần Human xác nhận
+## 7. Assumptions, thông tin còn thiếu, câu hỏi cần Human xác nhận
 
 | Mã | Nội dung | Trạng thái |
 |---|---|---|
@@ -135,8 +135,18 @@ DDL: dùng nguyên khối SQL ở AB 5.1. Truy vấn chọn ứng viên: AB 5.3.
 | CX-04 | "Đề xuất đã hết hạn" trả HTTP 409 | Theo AB, [CẦN XÁC NHẬN] |
 | CX-14 | Ngưỡng 3 lần không phản hồi là hằng số, không env | Theo AB, [CẦN XÁC NHẬN] |
 | A-1 | 30 phút / 3 giờ / 5 lượt (Q13, Q15, Q43 Assumed) | Dùng mặc định, cấu hình bằng env |
-| A-2 | Từ chối kích hoạt mời người kế tiếp ngay (không chờ `tick()`) | Đề xuất của AI để đạt BR-41 "1 phút" khi tắt vòng; [CẦN XÁC NHẬN] |
 
-## Phê duyệt chiến lược lập trình
+## Human Review (Human điền)
 
-`[CẦN XÁC NHẬN] Approved - <tên> - <ngày>`
+- [ ] Task Context có bám đúng coding task đã lựa chọn không?
+- [ ] Có thông tin nào không liên quan hoặc làm context trở nên quá rộng không?
+- [ ] User Story, Acceptance Criteria và Business Rules liên quan đã được xác định đầy đủ chưa?
+- [ ] AI có xác định đúng module, UI component, service và API liên quan không?
+- [ ] Các thành phần hiện có có được ưu tiên tái sử dụng hợp lý không?
+- [ ] Data entity, DTO và trạng thái dữ liệu có nhất quán với Business Rules và API Contract không?
+- [ ] AI có đề xuất thay đổi nào vượt ngoài phạm vi coding task không?
+- [ ] Coding conventions và technical constraints có phù hợp với source code hiện tại không?
+- [ ] Dependencies và technical risks quan trọng đã được nhận diện chưa?
+- [ ] Có assumption nào do AI tự tạo ra mà chưa được Human xác nhận không?
+- [ ] Các thông tin còn thiếu hoặc câu hỏi mở đã được đánh dấu rõ chưa?
+- [ ] Task Context đã đủ và đúng để chuyển sang AI-Assisted Coding chưa?

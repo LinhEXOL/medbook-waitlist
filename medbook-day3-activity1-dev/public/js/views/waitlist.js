@@ -2,7 +2,7 @@ import { state, labels, offerLabels, priorityLabels, waitlistLabels } from "../s
 import { api, el, escapeHtml, toast, today } from "../api.js";
 import { empty, offerChip, renderRail } from "../ui.js";
 
-// View của staff cho danh sách chờ (US-01, US-02) và đề xuất (US-07). Session 3, T17.
+// View của staff cho danh sách chờ (US-01, US-02) và đề xuất (US-07). WB-3 Activity 1, CT-01 / CT-05.
 
 function addDays(iso, days) {
   const [y, m, d] = iso.split("-").map(Number);

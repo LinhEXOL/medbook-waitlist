@@ -1,4 +1,4 @@
-// T13: xử lý lỗi riêng cho router mới của danh sách chờ (AD D-7, ADR-011, BR-41).
+// CT-01..CT-03: xử lý lỗi riêng cho router mới của danh sách chờ (AD D-7, ADR-011, BR-41).
 // Không thay bộ xử lý lỗi toàn cục trong server.js (nguyên tắc I).
 
 function markFeature(req, res, next) {

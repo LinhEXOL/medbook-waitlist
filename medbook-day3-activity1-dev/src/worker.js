@@ -1,7 +1,7 @@
 const offerService = require("./services/offerService");
 const config = require("./config/waitlist");
 
-// T12: vòng xử lý chạy trong tiến trình web (ADR-009, AD D-5, D-6). Là entry point như route:
+// CT-02 / CT-04: vòng xử lý chạy trong tiến trình web (ADR-009, AD D-5, D-6). Là entry point như route:
 // chỉ gọi service. T1 hết hạn đề xuất (BR-23, BR-25), T3 xét lần trống chưa được xét (BR-17, BR-39).
 // T2 (hết hạn mục chờ, BR-28) ngoài phạm vi buổi này: truy vấn chọn ứng viên đã tự loại mục quá hạn.
 

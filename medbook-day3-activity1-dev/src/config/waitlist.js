@@ -1,4 +1,4 @@
-// T02: tham số của chức năng danh sách chờ, đọc từ biến môi trường (Q37, AD D-5, D-6, D-8).
+// CT-02: tham số của chức năng danh sách chờ, đọc từ biến môi trường (Q37, AD D-5, D-6, D-8).
 // Giá trị mặc định là giả định đã ghi nhận ở Activity 1 (Q13, Q15, Q43 Assumed).
 
 function positiveInt(name, fallback) {

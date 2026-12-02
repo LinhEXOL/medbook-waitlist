@@ -54,7 +54,7 @@ async function migrate() {
       on appointments(slot_id)
       where status in ('booked', 'confirmed');
 
-    -- Waiting list (Session 3, T01). Nguồn DDL: ArchitectureBlueprint.md mục 5.1.
+    -- Waiting list (WB-3 Activity 1, CT-01 / CT-02). Nguồn DDL: ArchitectureBlueprint.md mục 5.1.
     -- Chỉ create if not exists, không alter bảng cũ (ADR-005, nguyên tắc I).
     create table if not exists waitlist_entries (
       id serial primary key,

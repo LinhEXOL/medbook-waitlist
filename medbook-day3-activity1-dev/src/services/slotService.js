@@ -42,7 +42,7 @@ async function createSlot({ doctorId, date, startTime, endTime }) {
     endTime: required(endTime, "endTime"),
     status: "available",
   };
-  // T11: thêm slot và ghi "lần trống" (cause slot_created) trong cùng giao dịch (BR-17, D-10).
+  // CT-02: thêm slot và ghi "lần trống" (cause slot_created) trong cùng giao dịch (BR-17, D-10).
   // Phản hồi giữ nguyên: 201 với slot available (BR-35).
   const created = await inTransaction(async (client) => {
     const row = await slotRepository.insertSlot(client, values);
@@ -71,7 +71,7 @@ async function updateSlot({ id, startTime, endTime, status }) {
   const slotId = toInt(id);
   const normalizedStatus = normalizeStatus(status);
 
-  // T11: toàn bộ sửa slot nằm trong giao dịch có khóa dòng (nguyên tắc V, HT-GAP-10).
+  // CT-05: toàn bộ sửa slot nằm trong giao dịch có khóa dòng (nguyên tắc V, HT-GAP-10).
   // Thứ tự lỗi giữ như cũ: 400 (trạng thái) -> 409 (mở lại slot có lịch) -> 404 (không thấy).
   const updatedId = await inTransaction(async (client) => {
     const slot = slotId === null ? null : await slotRepository.findForUpdateDetailed(client, slotId);

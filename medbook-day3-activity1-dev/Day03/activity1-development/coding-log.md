@@ -1,24 +1,69 @@
-# Coding Log: Waiting List (Selected Task T01..T18)
+# Coding Log: CT-02 "Tự động đề xuất khi slot trống"
 
-Bước 3 của Activity 1 (Session 3). Mỗi đợt một mục; chỉ ghi những gì thực sự đã xảy ra. Nhánh `feature/waitlist`, so với `main`.
+WB-3, Activity 1, Bước 2 (AI-Assisted Coding). Đầu vào: `development-context.md`, mã nguồn hiện có, coding standards (nguyên tắc I..VIII). Nhánh `feature/waitlist`, so với `main`.
+
+## 1. Coding task đã thực hiện
+
+CT-02 "Tự động đề xuất khi slot trống" kèm phần tối thiểu của CT-01 (tạo, xem mục chờ), CT-03 (xem, chấp nhận, từ chối đề xuất), CT-04 (hết hạn) và CT-05 (nhãn slot đang giữ, thu hồi khi sửa slot). Hiện thực trong 3 đợt, mỗi đợt dừng để rà soát.
+
+## 2. Tóm tắt trước khi sinh mã
+
+### Thành phần thay đổi hoặc tái sử dụng
+
+| Loại | Thành phần |
+|---|---|
+| Tái sử dụng | `db/pool.js`, `errors.js` (`httpError`), `utils/validate.js`, `demoAuth`, `requireRole`, `appointmentRepository.create / findDetailedById`, `slotRepository.updateStatus / findDetailedById`, HT-API-02 (danh sách user), `public/js/api.js` |
+| Mở rộng | `appointmentService.cancelAppointment` (ghi lần trống), `slotService.createSlot / updateSlot` (giao dịch, BR-34), `slotRepository`, `appointmentRepository`, `userRepository`, `migrate.js`, `seed.js`, `server.js`, UI `index.html`, `main.js`, `state.js`, `ui.js`, `views/staff.js`, `views/patient.js` |
+| Mới | `config/waitlist.js`, `repositories/{vacancy,waitlist,offer}Repository.js`, `services/{offer,waitlist}Service.js`, `routes/{waitlist,offers}.routes.js`, `middleware/featureErrorHandler.js`, `utils/statusFilter.js`, `worker.js`, `views/waitlist.js` |
+
+### Chiến lược hiện thực (trình bày trước khi sinh mã)
+
+| Câu hỏi | Quyết định | Nguồn |
+|---|---|---|
+| Offer Engine được gọi ở đâu? | Không gọi đồng bộ từ service cũ. Service cũ chỉ ghi "lần trống" (outbox) trong giao dịch gốc; `worker.tick()` (mỗi 10 giây, trong tiến trình web) gọi `offerService.processOpenVacancies()`. Từ chối gọi lại `processVacancy` ngay sau commit để mời người kế tiếp không phải chờ chu kỳ | AD ADR-008, ADR-009, D-3 |
+| Giao dịch và khóa | Mỗi lần trống xử lý trong một giao dịch; thứ tự khóa: lịch → slot → đề xuất → mục chờ → lần trống; slot khóa `for update skip locked` trong vòng xử lý; mục chờ chọn `for update of w skip locked`; mọi chuyển trạng thái `update ... where status = '...' returning` | AD D-9, AB 3.4, nguyên tắc V |
+| Sweeper | `tick()` = T1 (`expireDueOffers`, mỗi đề xuất một giao dịch) + T3 (`processOpenVacancies`). Cờ chống chạy chồng, `try/catch`, `setInterval(...).unref()`. Chu kỳ `WAITLIST_TICK_SECONDS` (1..59, mặc định 10). Test gọi `tick()` trực tiếp, không qua `start()` | AD D-5, D-6, D-11 |
+| Lỗi | Router mới có `featureErrorHandler`: lỗi có `statusCode` giữ nguyên; `23505` → 409 "Dữ liệu vừa được thay đổi bởi thao tác khác, vui lòng thử lại"; còn lại → 500 "Lỗi hệ thống, vui lòng thử lại" | AD D-7 |
+| Hết hạn khi có phản hồi trước khi T1 chạy | Chấp nhận / từ chối so `expires_at < now()` và trả 409 "Đề xuất đã hết hạn"; không tự xử lý hết hạn trong request (để T1 làm) | RQ BR-23, Q34 |
+
+
+### Giả định cần Human xác nhận
+
+Tham số 30 phút / 3 giờ / 5 lượt / 3 lần không phản hồi (Q13, Q15, Q43, CX-14); "Đề xuất đã hết hạn" trả 409 (CX-04); từ chối mời người kế tiếp ngay sau commit thay vì chờ chu kỳ (AI đề xuất để đạt BR-41 "trong 1 phút"). Tất cả `[CẦN XÁC NHẬN]`.
+
+## 3. Các file đã thay đổi
+
+Xem bảng ở từng đợt bên dưới và `git diff --stat main..feature/waitlist`. Tổng (mã nguồn, giao diện, test): 13 file mới, 16 file sửa; `docker-compose.yml`, dependencies, `tests/api.test.js`, 3 route cũ không đổi; `package.json` chỉ đổi script `test`.
+
+## 4. Business Rules đã hiện thực
+
+BR-14, 15, 16 (một phần: chỉ gán khi tạo), 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 29, 30, 31, 32, 34, 35, 36 (một phần: lịch sử khi tạo), 37, 38, 39, 40, 41, 42, 44. Chưa hiện thực: BR-13, 27 (thu hồi bởi staff, hủy mục chờ), 28 (pha T2), 33, 43 (chính sách lưu trữ, không cần code).
+
+## 5. Những nội dung còn lại cần thực hiện
+
+N-07 thu hồi đề xuất bởi staff (CT-05), CT-06 "Hủy do bác sĩ / bệnh viện", CT-07 (sửa ưu tiên, hủy mục chờ, mục chờ của tôi), CT-08 (kết quả lần trống N-08, pha T2); ghi ADR-008..011 vào `doc/adr/`, cập nhật `doc/data-model.md`, `MEDBOOK.md`; các TECH DEBT ở `review-report.md`.
+
+---
+
+## Nhật ký chi tiết theo đợt
 
 Môi trường chạy: PostgreSQL 16 cục bộ (múi giờ CSDL đặt `UTC` giống `docker compose`), Node.js 22. Sandbox không truy cập được npm registry nên `express` và `pg` được thay bằng shim tối thiểu chỉ dùng để chạy test (`NODE_PATH`, ngoài repo, không commit). Trước mọi thay đổi: 14 test cũ chạy với shim đều pass (baseline). **Nhóm phải chạy lại `npm ci && npm test` trên máy thật** (xem `dev-handoff.md`).
 
-## Batch 1: nền dữ liệu và Offer Engine (T01..T07)
+### Đợt 1: nền dữ liệu và Offer Engine
 
 Commit `feat(waitlist): batch 1 - migration, repositories, offer engine, cancel hook`.
 
 **AI đã sinh:**
 
-| Task | Nội dung | File |
+| Hạng mục | Nội dung | File |
 |---|---|---|
-| T01 | 4 bảng mới, 10 chỉ mục, 3 chỉ mục hiệu năng trên bảng cũ; chỉ `create ... if not exists` | `src/db/migrate.js` |
-| T02 | Đọc 9 tham số env + hằng số BR-25; kiểm chu kỳ < 60 giây | `src/config/waitlist.js` (mới) |
-| T03 | `openVacancy` (`on conflict ... do nothing`, lỗi CSDL thành 500 tiếng Việt), `listUnconsidered`, `lockById`, `close`, `recordFailure` | `src/repositories/vacancyRepository.js` (mới) |
-| T04 | Tạo / liệt kê mục chờ, `findBestCandidate` (SQL Blueprint 5.3, `for update of w skip locked`), các chuyển trạng thái có điều kiện | `src/repositories/waitlistRepository.js` (mới) |
-| T05 | Tạo đề xuất kèm ảnh chụp ngày giờ và `expires_at`, khóa, chuyển trạng thái `where status = 'pending'`, DTO bệnh nhân / staff | `src/repositories/offerRepository.js` (mới) |
-| T06 | `processVacancy`, `processOpenVacancies`, xử lý lỗi lặp lại (D-8) | `src/services/offerService.js` (mới) |
-| T07 | `cancelAppointment` ghi lần trống trong cùng giao dịch | `src/services/appointmentService.js` (+4 dòng) |
+| Migration | 4 bảng mới, 10 chỉ mục, 3 chỉ mục hiệu năng trên bảng cũ; chỉ `create ... if not exists` | `src/db/migrate.js` |
+| Cấu hình | Đọc 9 tham số env + hằng số BR-25; kiểm chu kỳ < 60 giây | `src/config/waitlist.js` (mới) |
+| Lần trống | `openVacancy` (`on conflict ... do nothing`, lỗi CSDL thành 500 tiếng Việt), `listUnconsidered`, `lockById`, `close`, `recordFailure` | `src/repositories/vacancyRepository.js` (mới) |
+| Mục chờ | Tạo / liệt kê mục chờ, `findBestCandidate` (SQL Blueprint 5.3, `for update of w skip locked`), các chuyển trạng thái có điều kiện | `src/repositories/waitlistRepository.js` (mới) |
+| Đề xuất | Tạo đề xuất kèm ảnh chụp ngày giờ và `expires_at`, khóa, chuyển trạng thái `where status = 'pending'`, DTO bệnh nhân / staff | `src/repositories/offerRepository.js` (mới) |
+| Offer Engine | `processVacancy`, `processOpenVacancies`, xử lý lỗi lặp lại (D-8) | `src/services/offerService.js` (mới) |
+| Hook hủy lịch | `cancelAppointment` ghi lần trống trong cùng giao dịch | `src/services/appointmentService.js` (+4 dòng) |
 | | `findForUpdateDetailed`, `insertSlot`, `updateSlotTx`; `countActiveBySlot(slotId, client?)`, `hasOverlappingActive`; `findPatientAccount`; seed bỏ qua slot có lần trống mở | `slotRepository.js`, `appointmentRepository.js`, `userRepository.js`, `seed.js` |
 
 **Developer phát hiện khi rà soát:**
@@ -28,7 +73,7 @@ Commit `feat(waitlist): batch 1 - migration, repositories, offer engine, cancel 
 
 **Kiểm chứng:** script thử: hủy lịch ở slot ngày +2 → `processOpenVacancies()` tạo đề xuất cho bệnh nhân mức 1 (không phải mức 3 vào trước), slot chuyển `booked`, mục chờ `offered`. `npm test`: 14/14 pass.
 
-## Batch 2: phản hồi của bệnh nhân, hết hạn, sửa slot (T08..T11)
+### Đợt 2: phản hồi của bệnh nhân, hết hạn, sửa slot
 
 Commit `feat(waitlist): batch 2 - accept/decline, expiry, slot hooks in transactions`.
 
@@ -42,7 +87,7 @@ Commit `feat(waitlist): batch 2 - accept/decline, expiry, slot hooks in transact
 
 **Kiểm chứng:** script thử: từ chối → người kế tiếp được mời ngay; sai chủ sở hữu 403; chấp nhận sau hạn 409 "Đề xuất đã hết hạn"; `expireDueOffers()` = 1; lần trống đóng `unfilled_no_candidate`, slot về `available`; chấp nhận thành công tạo lịch `booked` hình thức `online`, lần trống `filled`; chấp nhận lần hai 409. `npm test`: 14/14 pass.
 
-## Batch 3: vòng xử lý, API, UI (T12..T17)
+### Đợt 3: vòng xử lý, API, UI
 
 Commit `feat(waitlist): batch 3 - worker, new endpoints, feature error handler, minimal UI`.
 
@@ -55,17 +100,17 @@ Commit `feat(waitlist): batch 3 - worker, new endpoints, feature error handler, 
 
 **Kiểm chứng:** chạy `node server.js` với `WAITLIST_TICK_SECONDS=2`, gọi bằng curl: N-01 tạo mục chờ 201; tạo trùng 409; thiếu trường 400 "Thiếu specializationId"; bệnh nhân gọi N-02 403; `POST /api/slots` 201 như cũ và sau 2 giây bệnh nhân thấy đề xuất ở N-09; bệnh nhân khác chấp nhận 403; hình thức sai 400; chấp nhận 200; `status=bad` 400. Log khởi động có dòng "Vòng xử lý danh sách chờ chạy mỗi 2 giây". `npm test`: 14/14 pass. UI chưa được bấm thử bằng trình duyệt (chỉ kiểm cú pháp module).
 
-## Bước 3.2: chạy test và nguyên nhân gốc rễ
+### Chạy test và nguyên nhân gốc rễ
 
 - Sau khi thêm `tests/waitlist.test.js`, `node --test tests/*.test.js` (2 file chạy song song) pass 6/6 lần chạy liên tiếp trong sandbox; **chưa tái hiện** được deadlock mà hướng dẫn cảnh báo.
 - Phân tích từ code: cả hai file đều `migrateAndSeed({ reset: true })` (lệnh `truncate ... cascade`) trong `beforeEach` trên cùng một `DATABASE_URL`; khi hai tiến trình chạy song song, một file có thể xóa dữ liệu (hoặc chờ khóa `ACCESS EXCLUSIVE` của `truncate`) trong khi file kia đang ở giữa test. Kết quả phụ thuộc thời gian chạy nên có thể chỉ xuất hiện trên máy chậm hơn hoặc với driver `pg` thật.
 - Sửa tận gốc: script `test` trong `package.json` thành `node --test --test-concurrency=1 tests/*.test.js` (chạy tuần tự từng file). Không xóa test, không nới assertion, không sửa `tests/api.test.js`. Không thêm dependency (nguyên tắc II).
 
-## Bước 4: test
+### Unit test
 
 Thêm `tests/waitlist.test.js` (23 test, chi tiết ở `unit-test-report.md`). Kết quả trước review: 37/37 pass (14 cũ + 23 mới), coverage dòng 91,05%. Sau review: 40/40 (xem mục dưới).
 
-## Fixes from review (Bước 5.2)
+### Sửa sau code review
 
 Nguồn: `review-report.md` (12 issue CR-01..CR-12, reviewer là agent AI độc lập). Quyết định Accept / Defer do AI đề xuất theo yêu cầu làm nhanh, chờ nhóm xác nhận.
 
@@ -78,9 +123,10 @@ Nguồn: `review-report.md` (12 issue CR-01..CR-12, reviewer là agent AI độc
 
 Bài học: hai lỗi Major (CR-01, CR-02) không bị 37 test phát hiện vì test chỉ đi nhánh "mở lại slot" của BR-34; review đọc code tìm ra nhánh "đổi giờ" và "chặn giờ". Kết quả sau sửa: `npm test` 40/40 pass.
 
-## Developer decisions (Human điền)
+## Human review (Human điền)
 
-- Batch 1: `[CẦN XÁC NHẬN]`
-- Batch 2: `[CẦN XÁC NHẬN]` (đề xuất của AI: chấp nhận A-2 "từ chối mời người kế tiếp ngay")
-- Batch 3: `[CẦN XÁC NHẬN]`
-- Bước 3.2: `[CẦN XÁC NHẬN]` (đổi script test)
+- Coding task đã được hiện thực đầy đủ chưa? `[CẦN XÁC NHẬN]`
+- AI có tái sử dụng đúng các thành phần hiện có không? `[CẦN XÁC NHẬN]`
+- Business Rules và Acceptance Criteria đã được hiện thực đúng chưa? `[CẦN XÁC NHẬN]`
+- AI có đưa ra giả định hoặc thay đổi nào ngoài Development Context không? `[CẦN XÁC NHẬN]` (đáng chú ý: đổi script `test` trong `package.json`; từ chối mời người kế tiếp ngay)
+- Mã nguồn đã sẵn sàng để chuyển sang Unit Testing chưa? `[CẦN XÁC NHẬN]`

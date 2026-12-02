@@ -1,6 +1,6 @@
-# Unit Test Report: Waiting List (Selected Task T01..T18)
+# Unit Test Report: CT-02 "Tự động đề xuất khi slot trống"
 
-Bước 4 của Activity 1 (Session 3). Test được viết từ Acceptance Criteria (`bai-nop/day2/activity1-requirement/AcceptanceCriteria.md`) và BR, không suy ra từ code (nguyên tắc VIII).
+WB-3, Activity 1, Bước 3 (AI-Assisted Unit Testing). Vai trò AI: Senior Software Engineer và Test Engineer. Test được viết từ Acceptance Criteria (`bai-nop/day2/activity1-requirement/AcceptanceCriteria.md`) và BR, không suy ra từ code (nguyên tắc VIII).
 
 ## 1. Cách chạy và môi trường
 
@@ -118,6 +118,10 @@ Dữ liệu chung: seed MedBook (5 bệnh nhân, 3 staff, 6 bác sĩ). Mỗi tes
 - Không mock dependency nào trong code; dùng CSDL thật. Shim `express` / `pg` của sandbox là hạn chế môi trường, không phải mock trong test.
 - Chưa test: nhánh lỗi lặp lại của lần trống (D-8, `processing_error`), nhánh 500 của `featureErrorHandler`, khởi động lại giữa chừng (BR-39) ngoài phần seed không ghi đè; hiệu năng 500 mục chờ (BR-41); UI chưa được kiểm bằng trình duyệt.
 
-## Accept results (Human điền)
+## Human Review (Human điền)
 
-`[CẦN XÁC NHẬN]`
+- Các Unit Tests đã kiểm chứng đúng hành vi của coding task chưa? `[CẦN XÁC NHẬN]`
+- Business Rules quan trọng đã được bao phủ chưa? `[CẦN XÁC NHẬN]`
+- Có test nào phụ thuộc vào implementation thay vì behavior không? `[CẦN XÁC NHẬN]` (gợi ý của AI: các test đặt `expires_at` bằng SQL và đọc bảng `slot_offers` trực tiếp phụ thuộc lược đồ dữ liệu)
+- Có trường hợp quan trọng nào chưa được kiểm thử? `[CẦN XÁC NHẬN]` (xem mục 4, 6)
+- Nhóm đã sẵn sàng chuyển sang Code Review chưa? `[CẦN XÁC NHẬN]`
