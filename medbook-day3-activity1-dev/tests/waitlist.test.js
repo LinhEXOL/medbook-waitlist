@@ -378,8 +378,8 @@ test("AC-11.8 hai yêu cầu chấp nhận đồng thời: đúng một lịch �
   assert.equal(rows[0].n, 1);
 });
 
-// AC-11.12, BR-22, BR-24
-test("AC-11.12 chấp nhận và đặt thường chen cùng lúc trên slot đang giữ: chỉ người được đề xuất có lịch", async () => {
+// BR-22, BR-24, HT-BR-08 (AC-11.12 gốc là "chấp nhận đồng thời thu hồi": thu hồi N-07 ngoài phạm vi)
+test("BR-22 chấp nhận và đặt thường chen cùng lúc trên slot đang giữ: chỉ người được đề xuất có lịch", async () => {
   await addToWaitlist(4);
   const { slotId, appointmentId } = await bookedSlot();
   await cancel(appointmentId);
