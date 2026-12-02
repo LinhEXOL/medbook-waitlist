@@ -494,3 +494,110 @@ test("worker.start() tự xét lần trống theo chu kỳ", async () => {
     delete process.env.WAITLIST_TICK_SECONDS;
   }
 });
+
+// AC-05.7, BR-20: bệnh nhân đang giữ đề xuất khác thì bị bỏ qua
+test("AC-05.7 bệnh nhân đang có đề xuất chờ ở slot khác được bỏ qua", async () => {
+  await addToWaitlist(5, { priority: 1 });
+  await addToWaitlist(4, { priority: 3 });
+  const first = await bookedSlot({ start: "10:00", end: "10:30" });
+  await cancel(first.appointmentId);
+  await worker.tick();
+  assert.ok(await pendingOfferFor(5));
+
+  const second = await bookedSlot({ start: "15:00", end: "15:30" });
+  await cancel(second.appointmentId);
+  await worker.tick();
+  const offer4 = await pendingOfferFor(4);
+  assert.ok(offer4, "người kế tiếp nhận slot thứ hai");
+  assert.equal((await sql("select slot_id from slot_offers where id = $1", [offer4.id]))[0].slot_id, second.slotId);
+});
+
+// AC-05.8, AC-05.11, BR-18, BR-25, BR-28
+test("AC-05.8 / AC-05.11 mục chờ đã quá 'đến ngày' hoặc đã hủy không được xét", async () => {
+  const expired = await addToWaitlist(5, { priority: 1 });
+  const cancelled = await addToWaitlist(1, { priority: 1 });
+  await sql("update waitlist_entries set to_date = (now() at time zone 'Asia/Ho_Chi_Minh')::date - 1, from_date = (now() at time zone 'Asia/Ho_Chi_Minh')::date - 5 where id = $1", [expired.id]);
+  await sql("update waitlist_entries set status = 'cancelled', cancel_reason = 'no_response' where id = $1", [cancelled.id]);
+  await addToWaitlist(4, { priority: 3 });
+
+  const { appointmentId } = await bookedSlot();
+  await cancel(appointmentId);
+  await worker.tick();
+  assert.equal(await pendingOfferFor(5), null);
+  assert.equal(await pendingOfferFor(1), null);
+  assert.ok(await pendingOfferFor(4));
+
+  const list = await request("/api/staff/waitlist?status=waiting", { user: STAFF });
+  assert.equal(list.body.data.find((entry) => entry.id === expired.id).status, "expired");
+});
+
+// AC-06.7, BR-21, BR-26
+test("AC-06.7 hết 5 lượt mời: không mời tiếp, slot trở lại available", async () => {
+  const patients = [5, 4, 1, 2, 3];
+  for (const [index, patientId] of patients.entries()) {
+    await addToWaitlist(patientId, { priority: 1 + (index > 2 ? 2 : index > 0 ? 1 : 0) });
+  }
+  await addToWaitlist(5, { specializationId: 2 }); // mục khác chuyên khoa, không liên quan
+  // P0 là bệnh nhân 3 nhưng lịch bị hủy nên không còn trùng giờ.
+  const { slotId, appointmentId } = await bookedSlot({ patientId: 3 });
+  await cancel(appointmentId);
+  await worker.tick();
+
+  for (let i = 0; i < 5; i += 1) {
+    const [pending] = await sql("select id, patient_id from slot_offers where status = 'pending'");
+    assert.ok(pending, `lượt ${i + 1} phải có đề xuất`);
+    const res = await request(`/api/my-offers/${pending.id}/decline`, {
+      method: "POST",
+      user: USER_OF_PATIENT[pending.patient_id],
+      body: {},
+    });
+    assert.equal(res.status, 200);
+  }
+  await worker.tick();
+  assert.equal((await sql("select count(*)::int as n from slot_offers where status = 'pending'"))[0].n, 0);
+  assert.deepEqual((await sql("select outcome from slot_vacancies where slot_id = $1", [slotId]))[0], {
+    outcome: "unfilled_max_offers",
+  });
+  assert.deepEqual((await sql("select status from slots where id = $1", [slotId]))[0], { status: "available" });
+});
+
+// AC-06.8, AC-06.9, BR-23, BR-37
+test("AC-06.8 / AC-06.9 từ chối đề xuất đã chấp nhận hoặc đã quá hạn nhận 409", async () => {
+  await addToWaitlist(4);
+  await addToWaitlist(5);
+  const first = await bookedSlot({ start: "10:00", end: "10:30" });
+  const second = await bookedSlot({ start: "15:00", end: "15:30" });
+  await cancel(first.appointmentId);
+  await cancel(second.appointmentId);
+  await worker.tick();
+  const offer4 = await pendingOfferFor(4);
+  const offer5 = await pendingOfferFor(5);
+
+  await request(`/api/my-offers/${offer4.id}/accept`, { method: "POST", user: 5, body: {} });
+  const afterAccept = await request(`/api/my-offers/${offer4.id}/decline`, { method: "POST", user: 5, body: {} });
+  assert.equal(afterAccept.status, 409);
+  assert.equal(afterAccept.body.error, "Đề xuất không còn chờ phản hồi");
+
+  await sql("update slot_offers set expires_at = now() - interval '1 second' where id = $1", [offer5.id]);
+  const late = await request(`/api/my-offers/${offer5.id}/decline`, { method: "POST", user: 6, body: {} });
+  assert.equal(late.status, 409);
+  assert.equal(late.body.error, "Đề xuất đã hết hạn");
+});
+
+// AC-06.10, BR-40: hết hạn được xử lý đồng thời bởi hai vòng
+test("AC-06.10 hai lần xử lý hết hạn đồng thời: một đề xuất hết hạn, đúng một đề xuất mới", async () => {
+  await addToWaitlist(5, { priority: 1 });
+  await addToWaitlist(4, { priority: 3 });
+  const { appointmentId } = await bookedSlot();
+  await cancel(appointmentId);
+  await worker.tick();
+  const offer = await pendingOfferFor(5);
+  await sql("update slot_offers set expires_at = now() - interval '1 second' where id = $1", [offer.id]);
+
+  const { expireDueOffers, processOpenVacancies } = require("../src/services/offerService");
+  const counts = await Promise.all([expireDueOffers(), expireDueOffers()]);
+  assert.equal(counts[0] + counts[1], 1);
+  await Promise.all([processOpenVacancies(), processOpenVacancies()]);
+  assert.equal((await sql("select count(*)::int as n from slot_offers where status = 'pending'"))[0].n, 1);
+  assert.ok(await pendingOfferFor(4));
+});
