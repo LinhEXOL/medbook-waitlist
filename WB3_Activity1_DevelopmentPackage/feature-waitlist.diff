@@ -1,0 +1,3634 @@
+diff --git a/medbook-day3-activity1-dev/MEDBOOK.md b/medbook-day3-activity1-dev/MEDBOOK.md
+index 27ac6f7..7171b14 100644
+--- a/medbook-day3-activity1-dev/MEDBOOK.md
++++ b/medbook-day3-activity1-dev/MEDBOOK.md
+@@ -1,343 +1,346 @@
+-# MedBook — Case Study
+-
+-**Hệ thống nền cho workbook 5 ngày _AI-Driven Software Development Lifecycle_.**
+-
+-MedBook là một ứng dụng web quản lý lịch khám bệnh viện **đã được xây dựng sẵn và chạy được**. Học viên không phải dựng dự án từ đầu — toàn bộ khung hệ thống, database schema và API cơ bản đã có trong repo này. Việc của học viên là dùng AI để **phân tích, thiết kế và bổ sung một tính năng mới** vào codebase đang hoạt động, đi qua đủ 5 phase của SDLC.
+-
+-> ⚠️ **Đây là bản demo phục vụ giảng dạy, không phải sản phẩm production.** Mật khẩu lưu dạng chữ thường, xác thực bằng header giả lập. Đừng triển khai ra Internet với dữ liệu thật. Chi tiết lý do: [ADR-002](./doc/adr/002-demo-auth.md).
+-
+----
+-
+-## Mục lục
+-
+-- [Chạy trong 2 phút](#chạy-trong-2-phút)
+-- [Tài khoản demo](#tài-khoản-demo)
+-- [Bối cảnh case study](#bối-cảnh-case-study)
+-- [Lộ trình 5 ngày](#lộ-trình-5-ngày)
+-- [Kiến trúc](#kiến-trúc)
+-- [API](#api)
+-- [Chạy không dùng Docker](#chạy-không-dùng-docker)
+-- [Kiểm thử và lint](#kiểm-thử-và-lint)
+-- [Xử lý sự cố](#xử-lý-sự-cố)
+-- [Tài liệu kỹ thuật](#tài-liệu-kỹ-thuật)
+-
+----
+-
+-## Chạy trong 2 phút
+-
+-**Cần có:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) đang chạy. Không cần cài Node.js hay PostgreSQL.
+-
+-```bash
+-# tại thư mục gốc repo này
+-docker compose up --build
+-```
+-
+-Đợi tới khi log hiện `MedBook đang chạy tại http://localhost:4300`, rồi mở:
+-
+-```
+-http://localhost:4300
+-```
+-
+-App tự tạo schema và nạp dữ liệu mẫu ở lần khởi động đầu tiên — mở ra là bấm được ngay.
+-
+-### Cổng sử dụng
+-
+-| Dịch vụ | Cổng | Ghi chú |
+-| --- | --- | --- |
+-| Ứng dụng MedBook | `4300` | Express phục vụ **cả API lẫn giao diện** — không tách frontend/backend riêng |
+-| PostgreSQL | `55432` | Cổng lạ để tránh đụng PostgreSQL 5432 có sẵn trên máy |
+-
+-Nếu cổng bị chiếm, sửa `docker-compose.yml` (đổi vế trái của `"4300:4300"`) rồi chạy lại.
+-
+-### Các lệnh Docker hay dùng
+-
+-```bash
+-docker compose up --build      # dựng và chạy
+-docker compose up -d           # chạy nền
+-docker compose logs -f app     # xem log ứng dụng
+-docker compose ps              # xem trạng thái container
+-docker compose down            # dừng, GIỮ lại dữ liệu
+-docker compose down -v         # dừng và XÓA SẠCH dữ liệu (reset về ban đầu)
+-```
+-
+----
+-
+-## Tài khoản demo
+-
+-Màn hình đầu tiên là đăng nhập. Chọn nhanh trong ô **"Tài khoản có sẵn"** hoặc nhập email.
+-
+-**Mật khẩu cho mọi tài khoản: `demo123`**
+-
+-| Vai trò | Email | Làm được gì |
+-| --- | --- | --- |
+-| Bệnh nhân | `an@medbook.local` | Tìm bác sĩ, giữ chỗ, hủy lịch của mình |
+-| Bệnh nhân | `linh@medbook.local` | |
+-| Bệnh nhân | `huy@medbook.local` | |
+-| Bệnh nhân | `nhi@medbook.local` | |
+-| Bệnh nhân | `nam@medbook.local` | |
+-| Nhân viên | `mai.staff@medbook.local` | Xem toàn bộ lịch hẹn, xác nhận/hủy, quản lý khung giờ |
+-| Nhân viên | `khanh.staff@medbook.local` | |
+-| Nhân viên | `lan.staff@medbook.local` | |
+-
+-### Thử luồng demo trong 1 phút
+-
+-1. Đăng nhập bằng `an@medbook.local`.
+-2. Chọn một bác sĩ → **Xem giờ** → **Giữ chỗ**.
+-3. Đăng xuất, đăng nhập lại bằng `mai.staff@medbook.local`.
+-4. Thấy lịch vừa đặt ở trạng thái *Chờ xác nhận* → bấm **Xác nhận**.
+-5. Ở panel **Lịch làm việc**, thêm một khung giờ mới hoặc **Chặn giờ** khi bác sĩ bận.
+-6. Quay lại tài khoản bệnh nhân để thấy trạng thái đã cập nhật.
+-
+-Nút **Giao diện tối** nằm cuối thanh bên trái.
+-
+----
+-
+-## Bối cảnh case study
+-
+-### Tính năng đã có sẵn (pre-built)
+-
+-**Phía bệnh nhân**
+-
+-- Tìm bác sĩ theo tên, theo chuyên khoa
+-- Xem lịch làm việc và khung giờ còn trống của bác sĩ
+-- Đặt lịch khám (trực tiếp hoặc online)
+-- Hủy lịch hẹn của mình
+-
+-**Phía nhân viên**
+-
+-- Quản lý lịch làm việc: thêm khung giờ, chặn/mở lại khung giờ
+-- Xem danh sách lịch hẹn theo ngày
+-- Xác nhận hoặc hủy lịch hẹn
+-
+-### 🎯 Tính năng CHƯA có — phần học viên sẽ xây
+-
+-> Hệ thống hiện **chưa có bất kỳ cơ chế nào xử lý khi một khung giờ bị trống đột ngột**. Nhân viên đang xử lý thủ công hoàn toàn: gọi điện hoặc nhắn tin cho từng bệnh nhân trong danh sách chờ.
+-
+-**Yêu cầu mới xuyên suốt 5 ngày — Quản lý linh hoạt danh sách chờ (waiting list):**
+-
+-- Khi một khung giờ trở nên khả dụng, hệ thống **tự động xác định bệnh nhân phù hợp nhất** trong danh sách chờ
+-- Tiêu chí chọn: mức độ ưu tiên y tế, thời gian chờ, sự phù hợp chuyên khoa / bác sĩ
+-- Hệ thống gửi **đề xuất** cho bệnh nhân → bệnh nhân phản hồi trong X phút
+-- Nếu từ chối hoặc không phản hồi → chuyển sang bệnh nhân tiếp theo
+-- Xử lý xung đột lịch, thông báo đầy đủ cho tất cả các bên
+-
+-Đây là tính năng **cố ý để trống**. Codebase hiện tại là điểm xuất phát, không phải lời giải.
+-
+----
+-
+-## Lộ trình 5 ngày
+-
+-| Ngày | Chủ đề | Có code? | Sản phẩm cần nộp |
+-| --- | --- | --- | --- |
+-| **1** | From Traditional SDLC to AI-Driven SDLC | ❌ | SDLC Artifact Map · AI Opportunity Matrix · Human-AI Responsibility Matrix · Future-State Workflow |
+-| **2** | AI-Driven Requirement Engineering & System Design | ❌ | AI-Assisted Requirement Package (user story + acceptance criteria Given-When-Then) · Architecture Blueprint |
+-| **3** | AI-Driven Development & Quality Engineering | ✅ | Development Package · Testing Package · Code Review Report |
+-| **4** | Human-AI Collaboration & Governance | ❌ | AI Failure Analysis Report · Human-AI Review Workflow · AI Governance Checklist |
+-| **5** | Designing AI-Driven SE Workflows (Capstone) | ❌ | AI Opportunity Map (updated) · Responsibility Matrix (final) · AI Validation Workflow · Success Metrics Proposal |
+-
+-**Ngày 3 là ngày duy nhất chạm vào code.** Chuẩn bị trước khi vào Day 3:
+-
+-- Toàn bộ artifact từ Day 2 (user story, acceptance criteria, architecture blueprint)
+-- Repo này đã clone và **chạy được trên máy** — làm theo mục [Chạy trong 2 phút](#chạy-trong-2-phút)
+-- Claude Code hoặc Claude.ai đang mở
+-
+-Hướng dẫn Activity 1 của Session 3 (Day 3): [`HUONG-DAN-ACTIVITY-1.md`](./HUONG-DAN-ACTIVITY-1.md).
+-
+----
+-
+-## Kiến trúc
+-
+-```
+-Trình duyệt (HTML/CSS/Vanilla JS)
+-        │  HTTP + JSON, header X-Demo-User-Id
+-        ▼
+-   Express (server.js)
+-        │
+-   Routes  ──►  Services  ──►  Repositories  ──►  Pool
+-   (HTTP)      (nghiệp vụ)      (SQL thuần)      (kết nối)
+-                                                     │
+-                                                     ▼
+-                                               PostgreSQL 16
+-```
+-
+-Nguyên tắc: mỗi tầng chỉ gọi tầng ngay dưới nó, không nhảy cóc. Route nhận request, Service giữ quy tắc nghiệp vụ và transaction, Repository giữ toàn bộ SQL.
+-
+-### Cấu trúc thư mục
+-
+-```
+-.
+-├── server.js                  Khởi động, middleware, error handler
+-├── src/
+-│   ├── db/                    pool, migrate, seed
+-│   ├── routes/                3 file — tầng HTTP
+-│   ├── services/              3 file — nghiệp vụ, transaction
+-│   ├── repositories/          4 file — SQL
+-│   ├── middleware/            demoAuth, requireRole
+-│   ├── utils/                 validate
+-│   └── errors.js
+-├── public/                    Frontend, không có bước build
+-│   ├── index.html
+-│   ├── styles.css
+-│   └── js/                    state, api, ui (time rail), main, views/
+-├── tests/api.test.js          14 test tích hợp
+-├── doc/                       Tài liệu kỹ thuật (xem cuối README)
+-└── docker-compose.yml
+-```
+-
+-### Công nghệ
+-
+-Node.js 20 · Express 4 · PostgreSQL 16 · `pg` (SQL thuần, **không ORM**) · Vanilla JS (**không framework**, không bước build) · Docker Compose · GitHub Actions
+-
+-Chỉ có 2 dependency chạy thật: `express` và `pg`. Lý do từng lựa chọn nằm trong [ADR](./doc/adr/).
+-
+-### Mô hình dữ liệu
+-
+-6 bảng: `users`, `patients`, `specializations`, `doctors`, `slots`, `appointments`.
+-
+-Quy tắc nghiệp vụ then chốt — **một khung giờ chỉ có tối đa một lịch hẹn đang hoạt động** — được bảo vệ bằng 3 lớp: kiểm tra trong service, `SELECT ... FOR UPDATE` trong transaction, và một partial unique index ở database. Chi tiết: [ADR-004](./doc/adr/004-transaction-lock-booking.md).
+-
+-ERD đầy đủ và từ điển dữ liệu từng cột: [`doc/data-model.md`](./doc/data-model.md).
+-
+----
+-
+-## API
+-
+-Mọi endpoint trả JSON. Thành công → `{ "data": ... }`, thất bại → `{ "error": "..." }`.
+-
+-Trừ 3 endpoint công khai đầu tiên, tất cả đều cần header `X-Demo-User-Id: <id>`.
+-
+-| Method | Đường dẫn | Vai trò | Mô tả |
+-| --- | --- | --- | --- |
+-| `GET` | `/health` | công khai | Kiểm tra app và database |
+-| `GET` | `/api/demo-users` | công khai | Danh sách tài khoản demo |
+-| `POST` | `/api/demo-login` | công khai | Đăng nhập bằng `{ email, password }` |
+-| `GET` | `/api/me` | đã đăng nhập | Thông tin người dùng hiện tại |
+-| `GET` | `/api/specializations` | đã đăng nhập | Danh sách chuyên khoa |
+-| `GET` | `/api/doctors?specializationId=&q=` | đã đăng nhập | Tìm bác sĩ |
+-| `GET` | `/api/doctors/:id/slots?date=` | đã đăng nhập | Khung giờ trống của một bác sĩ |
+-| `GET` | `/api/slots/available` | đã đăng nhập | Tất cả khung giờ trống |
+-| `GET` | `/api/slots?date=` | staff | Khung giờ để điều phối |
+-| `POST` | `/api/slots` | staff | Thêm khung giờ |
+-| `PUT` | `/api/slots/:id` | staff | Sửa giờ hoặc trạng thái |
+-| `POST` | `/api/appointments` | patient | Đặt lịch `{ slotId, type }` |
+-| `GET` | `/api/my-appointments` | patient | Lịch của tôi |
+-| `GET` | `/api/appointments?date=` | staff | Lịch hẹn theo ngày |
+-| `POST` | `/api/appointments/:id/confirm` | staff | Xác nhận lịch |
+-| `POST` | `/api/appointments/:id/cancel` | patient, staff | Hủy lịch |
+-
+-### Ví dụ gọi bằng curl
+-
+-```bash
+-# Kiểm tra app sống
+-curl http://localhost:4300/health
+-
+-# Đăng nhập
+-curl -X POST http://localhost:4300/api/demo-login \
+-  -H "Content-Type: application/json" \
+-  -d '{"email":"an@medbook.local","password":"demo123"}'
+-
+-# Xem khung giờ trống (user id 1 = bệnh nhân An)
+-curl http://localhost:4300/api/slots/available -H "X-Demo-User-Id: 1"
+-
+-# Đặt lịch
+-curl -X POST http://localhost:4300/api/appointments \
+-  -H "Content-Type: application/json" -H "X-Demo-User-Id: 1" \
+-  -d '{"slotId":1,"type":"online"}'
+-```
+-
+-Sơ đồ tuần tự từng luồng và bảng đầy đủ 16 mã lỗi: [`doc/backend-flows.md`](./doc/backend-flows.md).
+-
+----
+-
+-## Chạy không dùng Docker
+-
+-Chỉ nên dùng khi bạn muốn sửa code và chạy lại nhanh.
+-
+-**Cần có:** Node.js 20+ và một PostgreSQL đang chạy.
+-
+-```bash
+-npm install
+-
+-# Trỏ tới database của bạn
+-export DATABASE_URL="postgres://medbook:medbook@localhost:55432/medbook"
+-
+-npm run db:migrate    # tạo bảng
+-npm run db:seed       # nạp dữ liệu mẫu
+-npm start             # chạy tại http://localhost:4300
+-```
+-
+-Mẹo: chỉ bật database bằng Docker rồi chạy Node ở máy thật —
+-
+-```bash
+-docker compose up db -d
+-export DATABASE_URL="postgres://medbook:medbook@localhost:55432/medbook"
+-npm start
+-```
+-
+-Các biến môi trường (xem `.env.example`):
+-
+-| Biến | Mặc định | Ý nghĩa |
+-| --- | --- | --- |
+-| `PORT` | `4300` | Cổng ứng dụng |
+-| `DATABASE_URL` | `postgres://medbook:medbook@localhost:55432/medbook` | Chuỗi kết nối PostgreSQL |
+-
+----
+-
+-## Kiểm thử và lint
+-
+-```bash
+-npm run lint                    # ESLint
+-npm test                        # 14 test tích hợp — CẦN database đang chạy
+-npm run db:seed -- --reset      # xóa sạch và nạp lại dữ liệu mẫu
+-```
+-
+-Test gọi HTTP thật vào Express và query thật vào PostgreSQL — không mock. Mỗi ca test tự reset dữ liệu trước khi chạy nên kết quả ổn định.
+-
+-```bash
+-# Cách chạy test nhanh nhất
+-docker compose up db -d
+-DATABASE_URL="postgres://medbook:medbook@localhost:55432/medbook" npm test
+-```
+-
+-CI trên GitHub Actions tự chạy `lint → migrate → seed → test` với một PostgreSQL 16 thật mỗi khi có Pull Request hoặc push lên `main`. Xem [`doc/cicd.md`](./doc/cicd.md).
+-
+----
+-
+-## Xử lý sự cố
+-
+-| Triệu chứng | Nguyên nhân thường gặp | Cách xử lý |
+-| --- | --- | --- |
+-| `port is already allocated` | Cổng 4300 hoặc 55432 đang bị chiếm | Đổi vế trái trong `docker-compose.yml`, hoặc `lsof -i :4300` để tìm tiến trình đang giữ |
+-| Trang trắng, không load được | App chưa khởi động xong | `docker compose logs -f app`, đợi dòng `MedBook đang chạy tại...` |
+-| `Không kết nối được PostgreSQL` | Database chưa sẵn sàng | App tự thử lại 30 lần. Nếu vẫn lỗi: `docker compose down -v` rồi `up --build` |
+-| Dữ liệu lộn xộn sau khi thao tác | Đã đặt/hủy nhiều lịch khi demo | `docker compose down -v && docker compose up --build` để về trạng thái gốc |
+-| `npm test` báo lỗi kết nối | Chưa bật database, hoặc thiếu `DATABASE_URL` | `docker compose up db -d` rồi đặt biến `DATABASE_URL` như mục trên |
+-| Sửa code mà không thấy đổi | Frontend cần tải lại; backend cần khởi động lại container | Frontend: `Cmd/Ctrl + Shift + R`. Backend: `docker compose restart app` |
+-
+----
+-
+-## Tài liệu kỹ thuật
+-
+-| Tài liệu | Nội dung |
+-| --- | --- |
+-| [`doc/prod.md`](./doc/prod.md) | PRD — phạm vi sản phẩm, vai trò, quy tắc nghiệp vụ, API contract |
+-| [`doc/data-model.md`](./doc/data-model.md) | ERD, từ điển dữ liệu từng cột, vòng đời trạng thái, index, hạn chế đã biết |
+-| [`doc/backend-flows.md`](./doc/backend-flows.md) | Sơ đồ tuần tự từng luồng, cách xác thực, xử lý lỗi, khi nào cần transaction |
+-| [`doc/adr/`](./doc/adr/) | 7 quyết định kiến trúc — vì sao không ORM, vì sao auth kiểu demo, vì sao chống đặt trùng như vậy |
+-| [`doc/cicd.md`](./doc/cicd.md) | Quy trình kiểm tra tự động |
+-| [`HUONG-DAN-ACTIVITY-1.md`](./HUONG-DAN-ACTIVITY-1.md) | Hướng dẫn Activity 1 — Session 3 |
+-
+-Nếu bạn chuẩn bị sửa code ở Day 3, đọc `doc/backend-flows.md` trước — nó cho thấy một request đi qua những file nào.
+-
+----
+-
+-## Giới hạn đã biết
+-
+-Những điều dưới đây là **cố ý**, đã ghi lý do trong [ADR](./doc/adr/), không phải thiếu sót:
+-
+-- Mật khẩu lưu dạng chữ thường, không băm
+-- Xác thực bằng header `X-Demo-User-Id` — giả mạo được bằng một dòng `curl`
+-- Migration không có phiên bản, chạy tự động mỗi lần khởi động
+-- Không có JWT, refresh token, đặt lại mật khẩu, tự đăng ký
+-
+-Danh sách nợ kỹ thuật thật (khác với các mục trên) nằm ở cuối [`doc/data-model.md`](./doc/data-model.md#8-hạn-chế-đã-biết).
++# MedBook — Case Study
++
++**Hệ thống nền cho workbook 5 ngày _AI-Driven Software Development Lifecycle_.**
++
++MedBook là một ứng dụng web quản lý lịch khám bệnh viện **đã được xây dựng sẵn và chạy được**. Học viên không phải dựng dự án từ đầu — toàn bộ khung hệ thống, database schema và API cơ bản đã có trong repo này. Việc của học viên là dùng AI để **phân tích, thiết kế và bổ sung một tính năng mới** vào codebase đang hoạt động, đi qua đủ 5 phase của SDLC.
++
++> ⚠️ **Đây là bản demo phục vụ giảng dạy, không phải sản phẩm production.** Mật khẩu lưu dạng chữ thường, xác thực bằng header giả lập. Đừng triển khai ra Internet với dữ liệu thật. Chi tiết lý do: [ADR-002](./doc/adr/002-demo-auth.md).
++
++---
++
++## Mục lục
++
++- [Chạy trong 2 phút](#chạy-trong-2-phút)
++- [Tài khoản demo](#tài-khoản-demo)
++- [Bối cảnh case study](#bối-cảnh-case-study)
++- [Lộ trình 5 ngày](#lộ-trình-5-ngày)
++- [Kiến trúc](#kiến-trúc)
++- [API](#api)
++- [Chạy không dùng Docker](#chạy-không-dùng-docker)
++- [Kiểm thử và lint](#kiểm-thử-và-lint)
++- [Xử lý sự cố](#xử-lý-sự-cố)
++- [Tài liệu kỹ thuật](#tài-liệu-kỹ-thuật)
++
++---
++
++## Chạy trong 2 phút
++
++**Cần có:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) đang chạy. Không cần cài Node.js hay PostgreSQL.
++
++```bash
++# tại thư mục gốc repo này
++docker compose up --build
++```
++
++Đợi tới khi log hiện `MedBook đang chạy tại http://localhost:4300`, rồi mở:
++
++```
++http://localhost:4300
++```
++
++App tự tạo schema và nạp dữ liệu mẫu ở lần khởi động đầu tiên — mở ra là bấm được ngay.
++
++### Cổng sử dụng
++
++| Dịch vụ | Cổng | Ghi chú |
++| --- | --- | --- |
++| Ứng dụng MedBook | `4300` | Express phục vụ **cả API lẫn giao diện** — không tách frontend/backend riêng |
++| PostgreSQL | `15432` | Cổng lạ để tránh đụng PostgreSQL 5432 có sẵn trên máy |
++
++Nếu cổng bị chiếm, sửa `docker-compose.yml` (đổi vế trái của `"4300:4300"`) rồi chạy lại.
++
++### Các lệnh Docker hay dùng
++
++```bash
++docker compose up --build      # dựng và chạy
++docker compose up -d           # chạy nền
++docker compose logs -f app     # xem log ứng dụng
++docker compose ps              # xem trạng thái container
++docker compose down            # dừng, GIỮ lại dữ liệu
++docker compose down -v         # dừng và XÓA SẠCH dữ liệu (reset về ban đầu)
++```
++
++---
++
++## Tài khoản demo
++
++Màn hình đầu tiên là đăng nhập. Chọn nhanh trong ô **"Tài khoản có sẵn"** hoặc nhập email.
++
++**Mật khẩu cho mọi tài khoản: `demo123`**
++
++| Vai trò | Email | Làm được gì |
++| --- | --- | --- |
++| Bệnh nhân | `an@medbook.local` | Tìm bác sĩ, giữ chỗ, hủy lịch của mình |
++| Bệnh nhân | `linh@medbook.local` | |
++| Bệnh nhân | `huy@medbook.local` | |
++| Bệnh nhân | `nhi@medbook.local` | |
++| Bệnh nhân | `nam@medbook.local` | |
++| Nhân viên | `mai.staff@medbook.local` | Xem toàn bộ lịch hẹn, xác nhận/hủy, quản lý khung giờ |
++| Nhân viên | `khanh.staff@medbook.local` | |
++| Nhân viên | `lan.staff@medbook.local` | |
++
++### Thử luồng demo trong 1 phút
++
++1. Đăng nhập bằng `an@medbook.local`.
++2. Chọn một bác sĩ → **Xem giờ** → **Giữ chỗ**.
++3. Đăng xuất, đăng nhập lại bằng `mai.staff@medbook.local`.
++4. Thấy lịch vừa đặt ở trạng thái *Chờ xác nhận* → bấm **Xác nhận**.
++5. Ở panel **Lịch làm việc**, thêm một khung giờ mới hoặc **Chặn giờ** khi bác sĩ bận.
++6. Quay lại tài khoản bệnh nhân để thấy trạng thái đã cập nhật.
++
++Nút **Giao diện tối** nằm cuối thanh bên trái.
++
++---
++
++## Bối cảnh case study
++
++### Tính năng đã có sẵn (pre-built)
++
++**Phía bệnh nhân**
++
++- Tìm bác sĩ theo tên, theo chuyên khoa
++- Xem lịch làm việc và khung giờ còn trống của bác sĩ
++- Đặt lịch khám (trực tiếp hoặc online)
++- Hủy lịch hẹn của mình
++
++**Phía nhân viên**
++
++- Quản lý lịch làm việc: thêm khung giờ, chặn/mở lại khung giờ
++- Xem danh sách lịch hẹn theo ngày
++- Xác nhận hoặc hủy lịch hẹn
++
++### 🎯 Tính năng CHƯA có — phần học viên sẽ xây
++
++> Hệ thống hiện **chưa có bất kỳ cơ chế nào xử lý khi một khung giờ bị trống đột ngột**. Nhân viên đang xử lý thủ công hoàn toàn: gọi điện hoặc nhắn tin cho từng bệnh nhân trong danh sách chờ.
++
++**Yêu cầu mới xuyên suốt 5 ngày — Quản lý linh hoạt danh sách chờ (waiting list):**
++
++- Khi một khung giờ trở nên khả dụng, hệ thống **tự động xác định bệnh nhân phù hợp nhất** trong danh sách chờ
++- Tiêu chí chọn: mức độ ưu tiên y tế, thời gian chờ, sự phù hợp chuyên khoa / bác sĩ
++- Hệ thống gửi **đề xuất** cho bệnh nhân → bệnh nhân phản hồi trong X phút
++- Nếu từ chối hoặc không phản hồi → chuyển sang bệnh nhân tiếp theo
++- Xử lý xung đột lịch, thông báo đầy đủ cho tất cả các bên
++
++Đây là tính năng **cố ý để trống**. Codebase hiện tại là điểm xuất phát, không phải lời giải.
++
++---
++
++## Lộ trình 5 ngày
++
++| Ngày | Chủ đề | Có code? | Sản phẩm cần nộp |
++| --- | --- | --- | --- |
++| **1** | From Traditional SDLC to AI-Driven SDLC | ❌ | SDLC Artifact Map · AI Opportunity Matrix · Human-AI Responsibility Matrix · Future-State Workflow |
++| **2** | AI-Driven Requirement Engineering & System Design | ❌ | AI-Assisted Requirement Package (user story + acceptance criteria Given-When-Then) · Architecture Blueprint |
++| **3** | AI-Driven Development & Quality Engineering | ✅ | Development Package · Testing Package · Code Review Report |
++| **4** | Human-AI Collaboration & Governance | ❌ | AI Failure Analysis Report · Human-AI Review Workflow · AI Governance Checklist |
++| **5** | Designing AI-Driven SE Workflows (Capstone) | ❌ | AI Opportunity Map (updated) · Responsibility Matrix (final) · AI Validation Workflow · Success Metrics Proposal |
++
++**Ngày 3 là ngày duy nhất chạm vào code.** Chuẩn bị trước khi vào Day 3:
++
++- Toàn bộ artifact từ Day 2 (user story, acceptance criteria, architecture blueprint)
++- Repo này đã clone và **chạy được trên máy** — làm theo mục [Chạy trong 2 phút](#chạy-trong-2-phút)
++- Claude Code hoặc Claude.ai đang mở
++
++Hướng dẫn Activity 1 của Session 3 (Day 3): [`HUONG-DAN-ACTIVITY-1.md`](./HUONG-DAN-ACTIVITY-1.md).
++
++---
++
++## Kiến trúc
++
++```
++Trình duyệt (HTML/CSS/Vanilla JS)
++        │  HTTP + JSON, header X-Demo-User-Id
++        ▼
++   Express (server.js)
++        │
++   Routes  ──►  Services  ──►  Repositories  ──►  Pool
++   (HTTP)      (nghiệp vụ)      (SQL thuần)      (kết nối)
++                                                     │
++                                                     ▼
++                                               PostgreSQL 16
++```
++
++Nguyên tắc: mỗi tầng chỉ gọi tầng ngay dưới nó, không nhảy cóc. Route nhận request, Service giữ quy tắc nghiệp vụ và transaction, Repository giữ toàn bộ SQL.
++
++### Cấu trúc thư mục
++
++```
++.
++├── server.js                  Khởi động, middleware, error handler
++├── src/
++│   ├── db/                    pool, migrate, seed
++│   ├── routes/                3 file — tầng HTTP
++│   ├── services/              3 file — nghiệp vụ, transaction
++│   ├── repositories/          4 file — SQL
++│   ├── middleware/            demoAuth, requireRole
++│   ├── utils/                 validate
++│   └── errors.js
++├── public/                    Frontend, không có bước build
++│   ├── index.html
++│   ├── styles.css
++│   └── js/                    state, api, ui (time rail), main, views/
++├── tests/api.test.js          14 test tích hợp
++├── doc/                       Tài liệu kỹ thuật (xem cuối README)
++└── docker-compose.yml
++```
++
++### Công nghệ
++
++Node.js 20 · Express 4 · PostgreSQL 16 · `pg` (SQL thuần, **không ORM**) · Vanilla JS (**không framework**, không bước build) · Docker Compose · GitHub Actions
++
++Chỉ có 2 dependency chạy thật: `express` và `pg`. Lý do từng lựa chọn nằm trong [ADR](./doc/adr/).
++
++### Mô hình dữ liệu
++
++6 bảng: `users`, `patients`, `specializations`, `doctors`, `slots`, `appointments`.
++
++Quy tắc nghiệp vụ then chốt — **một khung giờ chỉ có tối đa một lịch hẹn đang hoạt động** — được bảo vệ bằng 3 lớp: kiểm tra trong service, `SELECT ... FOR UPDATE` trong transaction, và một partial unique index ở database. Chi tiết: [ADR-004](./doc/adr/004-transaction-lock-booking.md).
++
++ERD đầy đủ và từ điển dữ liệu từng cột: [`doc/data-model.md`](./doc/data-model.md).
++
++---
++
++## API
++
++Mọi endpoint trả JSON. Thành công → `{ "data": ... }`, thất bại → `{ "error": "..." }`.
++
++Trừ 3 endpoint công khai đầu tiên, tất cả đều cần header `X-Demo-User-Id: <id>`.
++
++| Method | Đường dẫn | Vai trò | Mô tả |
++| --- | --- | --- | --- |
++| `GET` | `/health` | công khai | Kiểm tra app và database |
++| `GET` | `/api/demo-users` | công khai | Danh sách tài khoản demo |
++| `POST` | `/api/demo-login` | công khai | Đăng nhập bằng `{ email, password }` |
++| `GET` | `/api/me` | đã đăng nhập | Thông tin người dùng hiện tại |
++| `GET` | `/api/specializations` | đã đăng nhập | Danh sách chuyên khoa |
++| `GET` | `/api/doctors?specializationId=&q=` | đã đăng nhập | Tìm bác sĩ |
++| `GET` | `/api/doctors/:id/slots?date=` | đã đăng nhập | Khung giờ trống của một bác sĩ |
++| `GET` | `/api/slots/available` | đã đăng nhập | Tất cả khung giờ trống |
++| `GET` | `/api/slots?date=` | staff | Khung giờ để điều phối |
++| `POST` | `/api/slots` | staff | Thêm khung giờ |
++| `PUT` | `/api/slots/:id` | staff | Sửa giờ hoặc trạng thái |
++| `POST` | `/api/appointments` | patient | Đặt lịch `{ slotId, type }` |
++| `GET` | `/api/my-appointments` | patient | Lịch của tôi |
++| `GET` | `/api/appointments?date=` | staff | Lịch hẹn theo ngày |
++| `POST` | `/api/appointments/:id/confirm` | staff | Xác nhận lịch |
++| `POST` | `/api/appointments/:id/cancel` | patient, staff | Hủy lịch |
++| `GET` | `/api/my-offers` | patient | Đề xuất khung giờ của tôi (danh sách chờ, API-04) |
++| `POST` | `/api/offers/:id/accept` | patient | Nhận đề xuất `{ type? }`, tạo lịch hẹn (danh sách chờ, API-05) |
++
++### Ví dụ gọi bằng curl
++
++```bash
++# Kiểm tra app sống
++curl http://localhost:4300/health
++
++# Đăng nhập
++curl -X POST http://localhost:4300/api/demo-login \
++  -H "Content-Type: application/json" \
++  -d '{"email":"an@medbook.local","password":"demo123"}'
++
++# Xem khung giờ trống (user id 1 = bệnh nhân An)
++curl http://localhost:4300/api/slots/available -H "X-Demo-User-Id: 1"
++
++# Đặt lịch
++curl -X POST http://localhost:4300/api/appointments \
++  -H "Content-Type: application/json" -H "X-Demo-User-Id: 1" \
++  -d '{"slotId":1,"type":"online"}'
++```
++
++Sơ đồ tuần tự từng luồng và bảng đầy đủ 16 mã lỗi: [`doc/backend-flows.md`](./doc/backend-flows.md).
++
++---
++
++## Chạy không dùng Docker
++
++Chỉ nên dùng khi bạn muốn sửa code và chạy lại nhanh.
++
++**Cần có:** Node.js 20+ và một PostgreSQL đang chạy.
++
++```bash
++npm install
++
++# Trỏ tới database của bạn
++export DATABASE_URL="postgres://medbook:medbook@localhost:15432/medbook"
++
++npm run db:migrate    # tạo bảng
++npm run db:seed       # nạp dữ liệu mẫu
++npm start             # chạy tại http://localhost:4300
++```
++
++Mẹo: chỉ bật database bằng Docker rồi chạy Node ở máy thật —
++
++```bash
++docker compose up db -d
++export DATABASE_URL="postgres://medbook:medbook@localhost:15432/medbook"
++npm start
++```
++
++Các biến môi trường (xem `.env.example`):
++
++| Biến | Mặc định | Ý nghĩa |
++| --- | --- | --- |
++| `PORT` | `4300` | Cổng ứng dụng |
++| `DATABASE_URL` | `postgres://medbook:medbook@localhost:15432/medbook` | Chuỗi kết nối PostgreSQL |
++
++---
++
++## Kiểm thử và lint
++
++```bash
++npm run lint                    # ESLint
++npm test                        # 14 test tích hợp — CẦN database đang chạy
++npm run db:seed -- --reset      # xóa sạch và nạp lại dữ liệu mẫu
++```
++
++Test gọi HTTP thật vào Express và query thật vào PostgreSQL — không mock. Mỗi ca test tự reset dữ liệu trước khi chạy nên kết quả ổn định.
++
++```bash
++# Cách chạy test nhanh nhất
++docker compose up db -d
++DATABASE_URL="postgres://medbook:medbook@localhost:15432/medbook" npm test
++```
++
++CI trên GitHub Actions tự chạy `lint → migrate → seed → test` với một PostgreSQL 16 thật mỗi khi có Pull Request hoặc push lên `main`. Xem [`doc/cicd.md`](./doc/cicd.md).
++
++---
++
++## Xử lý sự cố
++
++| Triệu chứng | Nguyên nhân thường gặp | Cách xử lý |
++| --- | --- | --- |
++| `port is already allocated` | Cổng 4300 hoặc 15432 đang bị chiếm | Đổi vế trái trong `docker-compose.yml`, hoặc `lsof -i :4300` để tìm tiến trình đang giữ |
++| Trang trắng, không load được | App chưa khởi động xong | `docker compose logs -f app`, đợi dòng `MedBook đang chạy tại...` |
++| `Không kết nối được PostgreSQL` | Database chưa sẵn sàng | App tự thử lại 30 lần. Nếu vẫn lỗi: `docker compose down -v` rồi `up --build` |
++| Dữ liệu lộn xộn sau khi thao tác | Đã đặt/hủy nhiều lịch khi demo | `docker compose down -v && docker compose up --build` để về trạng thái gốc |
++| `npm test` báo lỗi kết nối | Chưa bật database, hoặc thiếu `DATABASE_URL` | `docker compose up db -d` rồi đặt biến `DATABASE_URL` như mục trên |
++| Sửa code mà không thấy đổi | Frontend cần tải lại; backend cần khởi động lại container | Frontend: `Cmd/Ctrl + Shift + R`. Backend: `docker compose restart app` |
++
++---
++
++## Tài liệu kỹ thuật
++
++| Tài liệu | Nội dung |
++| --- | --- |
++| [`doc/prod.md`](./doc/prod.md) | PRD — phạm vi sản phẩm, vai trò, quy tắc nghiệp vụ, API contract |
++| [`doc/data-model.md`](./doc/data-model.md) | ERD, từ điển dữ liệu từng cột, vòng đời trạng thái, index, hạn chế đã biết |
++| [`doc/backend-flows.md`](./doc/backend-flows.md) | Sơ đồ tuần tự từng luồng, cách xác thực, xử lý lỗi, khi nào cần transaction |
++| [`doc/specs/waitlist-feature.md`](./doc/specs/waitlist-feature.md) | Đặc tả chức năng danh sách chờ: phạm vi, quy tắc, AC, bảng, API, NFR, câu hỏi mở |
++| [`doc/adr/`](./doc/adr/) | 7 quyết định kiến trúc — vì sao không ORM, vì sao auth kiểu demo, vì sao chống đặt trùng như vậy |
++| [`doc/cicd.md`](./doc/cicd.md) | Quy trình kiểm tra tự động |
++| [`HUONG-DAN-ACTIVITY-1.md`](./HUONG-DAN-ACTIVITY-1.md) | Hướng dẫn Activity 1 — Session 3 |
++
++Nếu bạn chuẩn bị sửa code ở Day 3, đọc `doc/backend-flows.md` trước — nó cho thấy một request đi qua những file nào.
++
++---
++
++## Giới hạn đã biết
++
++Những điều dưới đây là **cố ý**, đã ghi lý do trong [ADR](./doc/adr/), không phải thiếu sót:
++
++- Mật khẩu lưu dạng chữ thường, không băm
++- Xác thực bằng header `X-Demo-User-Id` — giả mạo được bằng một dòng `curl`
++- Migration không có phiên bản, chạy tự động mỗi lần khởi động
++- Không có JWT, refresh token, đặt lại mật khẩu, tự đăng ký
++
++Danh sách nợ kỹ thuật thật (khác với các mục trên) nằm ở cuối [`doc/data-model.md`](./doc/data-model.md#8-hạn-chế-đã-biết).
+diff --git a/medbook-day3-activity1-dev/README.md b/medbook-day3-activity1-dev/README.md
+index 3b0483b..9e0ee87 100644
+--- a/medbook-day3-activity1-dev/README.md
++++ b/medbook-day3-activity1-dev/README.md
+@@ -26,7 +26,7 @@ cd medbook-day3-activity1-dev
+ 
+ # 2. Chạy baseline MedBook (cần Docker hoặc PostgreSQL)
+ docker compose up db -d
+-export DATABASE_URL="postgres://medbook:medbook@localhost:55432/medbook"
++export DATABASE_URL="postgres://medbook:medbook@localhost:15432/medbook"
+ npm ci && npm run db:migrate && npm run db:seed
+ npm test && npm run lint          # 14 test pass, lint sạch
+ 
+@@ -85,3 +85,27 @@ Bản trong repo này **không có prompt soạn sẵn**: mỗi chỗ trước 
+ Thay đổi cấu trúc so với repo gốc: `medbook/*` → gốc repo; `medbook/README.md` → `MEDBOOK.md`; `bai-nop/day3/` → `bai-nop/day3/activity1-dev/`; bỏ `bai-nop/day4/`. Mã nguồn, `context/`, `doc/` giữ nguyên.
+ 
+ > ⚠️ MedBook là bản demo phục vụ giảng dạy, không phải sản phẩm production (mật khẩu chữ thường, xác thực bằng header giả lập — xem [ADR-002](doc/adr/002-demo-auth.md)).
++
++## Chức năng danh sách chờ trong nhánh này
++
++Nhánh `feature/waitlist` hiện thực **T5 "Bệnh nhân chấp nhận đề xuất"** (US-05), kèm T1 (4 bảng mới) và phần tối thiểu của T7, T9 để dùng được trên giao diện. Development Package ở `Day03/activity1-development/`.
++
++| Thành phần | Nội dung |
++| --- | --- |
++| API mới | `GET /api/my-offers` (API-04, bệnh nhân xem đề xuất của mình), `POST /api/offers/:id/accept` (API-05, bệnh nhân nhận đề xuất) |
++| Giao diện | Khu "Đề xuất cho tôi" ở đầu trang bệnh nhân: giờ khám, hạn trả lời có đếm ngược, chọn hình thức khám, nút "Nhận lịch này"; tự hỏi lại máy chủ 15 giây một lần |
++| Dữ liệu | `waitlist_entries`, `slot_vacancies`, `slot_offers`, `notifications` (xem `doc/data-model.md` mục 10) |
++| Đặc tả | `doc/specs/waitlist-feature.md` (Specification Package SPEC-01: BR, AC, DDL, API, NFR) |
++
++**Chạy thử trên giao diện.** Offer Engine (T4) chưa có nên đề xuất chưa tự sinh khi hủy lịch. Dùng lệnh demo để tạo sẵn một đề xuất:
++
++```bash
++docker compose up db -d                   # PostgreSQL ở cổng 15432
++export DATABASE_URL="postgres://medbook:medbook@localhost:15432/medbook"
++npm ci && npm run db:migrate && npm run db:seed
++npm run demo:offer                        # đề xuất cho Nguyễn Minh An, hạn 15 phút
++npm run demo:offer -- 2 1                 # đề xuất cho Trần Hà Linh, hạn 1 phút (thử hết hạn)
++npm start                                 # http://localhost:4300, đăng nhập an@medbook.local / demo123
++```
++
++**Kiểm thử:** `npm test` (dừng `npm start` trước vì test xóa dữ liệu), `npm run test:coverage` (Node 22.5 trở lên), `npm run lint`.
+diff --git a/medbook-day3-activity1-dev/doc/backend-flows.md b/medbook-day3-activity1-dev/doc/backend-flows.md
+index 9092c68..6400148 100644
+--- a/medbook-day3-activity1-dev/doc/backend-flows.md
++++ b/medbook-day3-activity1-dev/doc/backend-flows.md
+@@ -733,3 +733,62 @@ Ghi chú: các API tra cứu đơn giản (chuyên khoa, bác sĩ, slot còn tr
+ **Quy tắc rút ra:** cần transaction khi có **từ 2 thao tác ghi trở lên phải cùng thành công hoặc cùng thất bại**. Một thao tác ghi đơn lẻ đã tự nguyên tử.
+ 
+ Và cần thêm `FOR UPDATE` khi phải **đọc trước rồi mới quyết định ghi** - vì giữa đọc và ghi luôn có khe hở cho request khác chen vào.
++
++---
++
++## 8. Luồng 5 - Bệnh nhân nhận đề xuất (danh sách chờ, API-05)
++
++`POST /api/offers/:id/accept` với body `{ "type": "in_person" | "online" }` (thiếu thì `in_person`).
++
++```mermaid
++sequenceDiagram
++    autonumber
++    actor P as Bệnh nhân
++    participant R as waitlist.routes.js
++    participant S as offerService.acceptOffer
++    participant DB as PostgreSQL
++
++    P->>R: POST /api/offers/7/accept
++    R->>R: demoAuth, requireRole("patient")
++    R->>S: offerId, patientId, type
++    S->>S: Mã đề xuất hợp lệ? (400)
++    S->>DB: Đọc đề xuất (không khóa)
++    S->>S: Có tồn tại? (404) · Đúng chủ? (403) · Hình thức hợp lệ? (400)
++    S->>DB: BEGIN
++    S->>DB: Khóa vacancy, rồi khóa đề xuất (FOR UPDATE)
++    alt Đề xuất không còn pending
++        S-->>R: 409 "Đề xuất không còn hiệu lực" / "Đề xuất đã hết hạn"
++    else Quá expires_at
++        S->>DB: pending → expired, COMMIT
++        S-->>R: 409 "Đề xuất đã hết hạn"
++    end
++    S->>DB: Khóa slot (FOR UPDATE)
++    S->>S: Slot còn trống? Giờ khám còn như lúc mời? Bệnh nhân có lịch trùng giờ? (409)
++    S->>DB: slot booked · tạo lịch · đề xuất accepted · lượt chờ fulfilled · vacancy filled · thông báo staff
++    S->>DB: Đọc chi tiết lịch trong giao dịch
++    S->>DB: COMMIT
++    S-->>R: lịch hẹn
++    R-->>P: 201 { data: appointment }
++```
++
++### Vì sao kiểm chủ sở hữu trước khi kiểm hình thức khám?
++
++Người không phải chủ luôn nhận 403, dù gửi gì. Nếu kiểm hình thức trước, người khác gửi `type` sai sẽ nhận 400, tức là hệ thống đã xử lý yêu cầu của họ thêm một bước. `patient_id` của đề xuất không bao giờ đổi, nên kiểm trước khi mở giao dịch vẫn an toàn.
++
++### Thứ tự khóa và đồng thời
++
++Khóa theo thứ tự vacancy → đề xuất → slot (DC-7). Hai yêu cầu nhận cùng lúc: yêu cầu thứ hai chờ khóa, rồi thấy đề xuất đã `accepted` và nhận 409. Nhận cùng lúc với người khác đặt trực tiếp slot đó: cả hai cùng khóa dòng slot, bên đến sau thấy slot đã `booked`. Chỉ mục `one_active_appointment_per_slot` là lớp cuối; nếu bị chạm, lỗi `23505` được đổi thành 409 tiếng Việt.
++
++### Vì sao đọc chi tiết lịch trước khi COMMIT?
++
++Nếu đọc sau khi đã commit mà truy vấn đó lỗi, bệnh nhân thấy báo lỗi trong khi lịch đã được tạo. Đọc trong giao dịch thì hoặc có lịch và có phản hồi đầy đủ, hoặc không có gì được ghi.
++
++### Xử lý lỗi riêng cho API mới
++
++`server.js` gắn `featureErrorHandler` cho `/api/offers` và `/api/my-offers`. Lỗi nghiệp vụ (`httpError`) giữ nguyên thông báo; body không phải JSON trả 400 "Dữ liệu gửi lên không hợp lệ"; lỗi khác trả 500 "Lỗi hệ thống, vui lòng thử lại" và chỉ ghi chi tiết vào log. 16 endpoint cũ vẫn dùng handler chung như trước.
++
++## 9. Luồng 6 - Bệnh nhân xem đề xuất (API-04)
++
++`GET /api/my-offers` trả tối đa 20 đề xuất của chính bệnh nhân, đề xuất còn hiệu lực đứng đầu. Mỗi dòng có bác sĩ, chuyên khoa, phòng, ngày và giờ khám, `expiresAt`, trạng thái, `appointmentId` nếu đã nhận. Không có mức ưu tiên, mã lượt chờ hay thông tin người khác (BR-24). Đề xuất còn `pending` nhưng đã quá hạn được trả về với trạng thái `expired`, không ghi gì vào CSDL.
++
++Giao diện bệnh nhân gọi API này khi đăng nhập, khi bấm "Tải lại", sau mỗi lần nhận, và tự hỏi lại 15 giây một lần; đồng hồ đếm ngược cập nhật mỗi giây theo `expiresAt` của máy chủ.
+diff --git a/medbook-day3-activity1-dev/doc/data-model.md b/medbook-day3-activity1-dev/doc/data-model.md
+index 669cd85..7173e89 100644
+--- a/medbook-day3-activity1-dev/doc/data-model.md
++++ b/medbook-day3-activity1-dev/doc/data-model.md
+@@ -513,3 +513,54 @@ Câu thứ hai đặc biệt hữu ích - dùng nó để phát hiện vấn đ
+ 
+ - **`booked` mà không có lịch hẹn nào** - bình thường. Đây là slot nhân viên chặn thủ công vì bác sĩ bận.
+ - **`available` mà vẫn còn lịch hẹn hoạt động** - bất thường. Từ khi `slotService.updateSlot()` chặn việc mở lại slot đang có lịch, tình huống này không còn xảy ra qua API. Nếu vẫn thấy, nghĩa là có ai đó sửa thẳng vào database.
++
++---
++
++## 10. Bảng của chức năng danh sách chờ
++
++Thêm ở task T1 (`src/db/migrate.js`). Chỉ **thêm** bảng và chỉ mục, không đổi cột hay ràng buộc của 6 bảng cũ. Mọi lệnh dùng `if not exists`, nên chạy lại `npm run db:migrate` không lỗi.
++
++### 10.1. Sơ đồ quan hệ
++
++```mermaid
++erDiagram
++    patients ||--o{ waitlist_entries : "có lượt chờ"
++    specializations ||--o{ waitlist_entries : "theo chuyên khoa"
++    slots ||--o{ slot_vacancies : "mỗi lần trống"
++    slot_vacancies ||--o{ slot_offers : "mời lần lượt"
++    waitlist_entries ||--o{ slot_offers : "nhận đề xuất"
++    appointments |o--o| slot_offers : "tạo khi nhận"
++    slot_offers ||--o{ notifications : "báo cho staff"
++```
++
++### 10.2. Từ điển dữ liệu
++
++| Bảng | Ý nghĩa | Cột chính | Trạng thái |
++| --- | --- | --- | --- |
++| `waitlist_entries` | Lượt chờ của một bệnh nhân cho một chuyên khoa (bác sĩ tùy chọn) | `patient_id`, `specialization_id`, `doctor_id`, `priority` (`urgent` / `high` / `normal`), `created_by` | `waiting` → `fulfilled` (nhận đề xuất thành công) hoặc `removed` |
++| `slot_vacancies` | Một lần slot trở nên trống | `slot_id`, `reason` (`cancelled` / `reopened`), `source_appointment_id`, `closed_at` | `open` → `filled`, `exhausted`, `too_late`, `slot_taken` |
++| `slot_offers` | Một lời mời gửi cho một bệnh nhân | `vacancy_id`, `slot_id`, `waitlist_entry_id`, `patient_id`, ảnh chụp `slot_date`, `slot_start`, `slot_end`, `expires_at`, `responded_at`, `appointment_id` | `pending` → `accepted`, `declined`, `expired`, `invalidated` |
++| `notifications` | Thông báo trong ứng dụng | `recipient_patient_id` **hoặc** `recipient_role = 'staff'`, `kind`, `offer_id`, `vacancy_id`, `message` | Không có |
++
++Ảnh chụp giờ khám trong `slot_offers` dùng để phát hiện slot bị sửa giờ sau khi đã mời (BR-23): khác ngày, giờ bắt đầu hoặc giờ kết thúc thì không nhận được.
++
++### 10.3. Chỉ mục duy nhất (lớp phòng thủ cuối)
++
++| Chỉ mục | Bảo đảm |
++| --- | --- |
++| `one_pending_offer_per_slot` | Mỗi slot tối đa một đề xuất `pending` (DC-1) |
++| `one_pending_offer_per_patient` | Mỗi bệnh nhân tối đa một đề xuất `pending` (DC-2, BR-18) |
++| `one_open_vacancy_per_slot` | Mỗi slot tối đa một lần trống `open` (DC-3) |
++| `one_waiting_entry_per_patient_specialization` | Mỗi bệnh nhân tối đa một lượt chờ `waiting` cho mỗi chuyên khoa (DC-4) |
++
++Chỉ mục tra cứu thêm: `waitlist_entries_status_specialization`, `slot_offers_vacancy_patient`, `appointments_patient` (dùng khi kiểm trùng giờ).
++
++### 10.4. Chuyển trạng thái khi bệnh nhân nhận đề xuất (API-05)
++
++Trong **một** giao dịch: `slots` `available` → `booked`; tạo `appointments` `booked`; `slot_offers` `pending` → `accepted`; `waitlist_entries` `waiting` → `fulfilled`; `slot_vacancies` `open` → `filled`; thêm một dòng `notifications` cho staff. Bất kỳ bước nào lỗi thì không có thay đổi nào được ghi.
++
++Khi bệnh nhân bấm nhận một đề xuất đã quá hạn mà lượt quét chưa chạy, `slot_offers` chuyển `pending` → `expired` và không tạo lịch.
++
++### 10.5. Dữ liệu mẫu và reset
++
++Seed không nạp dữ liệu cho 4 bảng mới. `npm run db:seed -- --reset` (truncate cascade) xóa cả dữ liệu danh sách chờ. Để có đề xuất chạy thử khi chưa có Offer Engine: `npm run demo:offer`.
+diff --git a/medbook-day3-activity1-dev/docker-compose.yml b/medbook-day3-activity1-dev/docker-compose.yml
+index 73788a3..bfa6626 100644
+--- a/medbook-day3-activity1-dev/docker-compose.yml
++++ b/medbook-day3-activity1-dev/docker-compose.yml
+@@ -6,9 +6,9 @@ services:
+       POSTGRES_PASSWORD: medbook
+       POSTGRES_DB: medbook
+     ports:
+-      # Cổng máy thật là 55432 để không đụng PostgreSQL 5432 có sẵn.
++      # Cổng máy thật là 15432 (55432 nằm trong dải cổng Windows giữ chỗ) để không đụng PostgreSQL 5432 có sẵn.
+       # Bên trong mạng Docker vẫn là 5432.
+-      - "55432:5432"
++      - "15432:5432"
+     volumes:
+       - medbook_pgdata:/var/lib/postgresql/data
+     healthcheck:
+diff --git a/medbook-day3-activity1-dev/package.json b/medbook-day3-activity1-dev/package.json
+index b497f42..8914abc 100644
+--- a/medbook-day3-activity1-dev/package.json
++++ b/medbook-day3-activity1-dev/package.json
+@@ -6,9 +6,11 @@
+   "scripts": {
+     "db:migrate": "node src/db/migrate.js",
+     "db:seed": "node src/db/seed.js",
++    "demo:offer": "node scripts/demo-offer.js",
+     "lint": "eslint .",
+     "start": "node server.js",
+-    "test": "node --test tests/*.test.js"
++    "test": "node --test --test-concurrency=1 tests/*.test.js",
++    "test:coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-exclude=tests/** tests/*.test.js"
+   },
+   "dependencies": {
+     "express": "^4.19.2",
+diff --git a/medbook-day3-activity1-dev/public/index.html b/medbook-day3-activity1-dev/public/index.html
+index b2fbc90..05f3e57 100644
+--- a/medbook-day3-activity1-dev/public/index.html
++++ b/medbook-day3-activity1-dev/public/index.html
+@@ -148,6 +148,18 @@
+ 
+         <!-- ───────────  BỆNH NHÂN  ─────────── -->
+         <section id="patientView" class="view">
++          <!-- API-04, API-05: đề xuất ở đầu trang, bệnh nhân thấy ngay khi mở ứng dụng (US-04, CMP-13) -->
++          <section id="offerPanel" class="panel panel--offer">
++            <header class="panel-head">
++              <div>
++                <h2>Đề xuất cho tôi</h2>
++                <p>Khung giờ trống phù hợp với bạn. Hãy nhận trước hạn để có lịch khám sớm hơn.</p>
++              </div>
++              <button id="refreshMyOffers" class="btn btn--quiet" type="button">Tải lại</button>
++            </header>
++            <div id="myOffers" class="item-wrap"></div>
++          </section>
++
+           <dl class="statbar">
+             <div><dt>Bác sĩ hiển thị</dt><dd id="doctorMetric">0</dd></div>
+             <div><dt>Lịch của tôi</dt><dd id="myAppointmentMetric">0</dd></div>
+diff --git a/medbook-day3-activity1-dev/public/js/main.js b/medbook-day3-activity1-dev/public/js/main.js
+index 28bb76b..c870553 100644
+--- a/medbook-day3-activity1-dev/public/js/main.js
++++ b/medbook-day3-activity1-dev/public/js/main.js
+@@ -1,6 +1,6 @@
+ import { state } from "./state.js";
+ import { el, roleLabel, today, toast } from "./api.js";
+-import { empty as emptyState } from "./ui.js";
++import { empty as emptyState, tickCountdowns } from "./ui.js";
+ import {
+   fillLoginFromQuickAccount,
+   loadUsers,
+@@ -11,6 +11,7 @@ import {
+ import {
+   loadDoctors,
+   loadMyAppointments,
++  loadMyOffers,
+   loadSlots,
+   loadSpecializations,
+ } from "./views/patient.js";
+@@ -46,6 +47,7 @@ function toggleTheme() {
+ const NAV = {
+   patient: [
+     ["patientView", "Tổng quan"],
++    ["offerPanel", "Đề xuất cho tôi"],
+     ["doctorList", "Tìm bác sĩ"],
+     ["myAppointments", "Lịch của tôi"],
+   ],
+@@ -88,7 +90,7 @@ function renderUserShell() {
+ async function loadAll() {
+   el("apiStatus").textContent = "Đang đồng bộ";
+   if (state.user.role === "patient") {
+-    await Promise.all([loadDoctors(), loadMyAppointments()]);
++    await Promise.all([loadDoctors(), loadMyAppointments(), loadMyOffers()]);
+   } else {
+     await Promise.all([loadStaffAppointments(), loadManageSlots()]);
+   }
+@@ -130,6 +132,7 @@ function bindEvents() {
+   });
+   el("slotDate").addEventListener("change", guard(() => loadSlots()));
+   el("refreshMyAppointments").addEventListener("click", guard(loadMyAppointments));
++  el("refreshMyOffers").addEventListener("click", guard(loadMyOffers));
+ 
+   el("staffDate").addEventListener("change", guard(loadAll));
+   el("loadStaffAppointments").addEventListener("click", guard(loadStaffAppointments));
+@@ -137,6 +140,14 @@ function bindEvents() {
+   el("slotForm").addEventListener("submit", guard(createSlot));
+ 
+   window.addEventListener("medbook:reload", guard(loadAll));
++
++  // Đếm ngược cập nhật mỗi giây; danh sách đề xuất hỏi lại máy chủ 15 giây một lần (CMP-13).
++  window.setInterval(tickCountdowns, 1000);
++  window.setInterval(() => {
++    if (state.user && state.user.role === "patient" && !document.hidden) {
++      loadMyOffers().catch(() => {});
++    }
++  }, 15000);
+ }
+ 
+ async function boot() {
+diff --git a/medbook-day3-activity1-dev/public/js/state.js b/medbook-day3-activity1-dev/public/js/state.js
+index 77e6933..87b4811 100644
+--- a/medbook-day3-activity1-dev/public/js/state.js
++++ b/medbook-day3-activity1-dev/public/js/state.js
+@@ -16,3 +16,12 @@ export const labels = {
+   online: "Tư vấn online",
+   available: "Còn trống",
+ };
++
++/** Trạng thái đề xuất theo cách bệnh nhân hiểu (US-04). */
++export const offerLabels = {
++  pending: "Đang chờ bạn trả lời",
++  accepted: "Đã nhận",
++  declined: "Đã từ chối",
++  expired: "Đã hết hạn",
++  invalidated: "Không còn hiệu lực",
++};
+diff --git a/medbook-day3-activity1-dev/public/js/ui.js b/medbook-day3-activity1-dev/public/js/ui.js
+index c4b7fa4..12b812c 100644
+--- a/medbook-day3-activity1-dev/public/js/ui.js
++++ b/medbook-day3-activity1-dev/public/js/ui.js
+@@ -149,3 +149,42 @@ export function onClick(node, selector, handler) {
+     });
+   });
+ }
++
++/* ─────────────────────────────  Đề xuất (API-04, API-05)  ───────────────────────────── */
++
++const OFFER_CHIPS = {
++  pending: "chip--pending",
++  accepted: "chip--done",
++  declined: "chip--off",
++  expired: "chip--busy",
++  invalidated: "chip--busy",
++};
++
++export function offerChip(label, status) {
++  return `<span class="chip ${OFFER_CHIPS[status] || "chip--busy"}">${escapeHtml(label)}</span>`;
++}
++
++/** Giờ:phút theo giờ Việt Nam của một mốc ISO (BR-25). */
++export function clockTime(iso) {
++  return new Date(iso).toLocaleTimeString("vi-VN", {
++    hour: "2-digit",
++    minute: "2-digit",
++    timeZone: "Asia/Ho_Chi_Minh",
++  });
++}
++
++/** "còn 12:05" hoặc "đã hết hạn"; tính theo expiresAt do máy chủ trả về. */
++export function remainingText(iso) {
++  const ms = new Date(iso).getTime() - Date.now();
++  if (ms <= 0) return "đã hết hạn";
++  const total = Math.floor(ms / 1000);
++  const pad = (n) => String(n).padStart(2, "0");
++  return `còn ${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
++}
++
++/** Cập nhật mọi phần tử có data-expires, gọi mỗi giây. */
++export function tickCountdowns() {
++  document.querySelectorAll("[data-expires]").forEach((node) => {
++    node.textContent = remainingText(node.dataset.expires);
++  });
++}
+diff --git a/medbook-day3-activity1-dev/public/js/views/patient.js b/medbook-day3-activity1-dev/public/js/views/patient.js
+index 843a26d..18ae023 100644
+--- a/medbook-day3-activity1-dev/public/js/views/patient.js
++++ b/medbook-day3-activity1-dev/public/js/views/patient.js
+@@ -1,10 +1,14 @@
+-import { state, labels } from "../state.js";
++import { state, labels, offerLabels } from "../state.js";
+ import { api, el, escapeHtml, toast, updateMetric } from "../api.js";
+ import {
+   appointmentChip,
++  clockTime,
++  dayLabel,
+   empty,
+   monogram,
++  offerChip,
+   onClick,
++  remainingText,
+   renderRail,
+ } from "../ui.js";
+ 
+@@ -149,3 +153,84 @@ export async function cancelAppointment(id) {
+   toast("Đã hủy lịch hẹn");
+   window.dispatchEvent(new CustomEvent("medbook:reload"));
+ }
++
++/* ─────────────────────────────  Đề xuất cho tôi (API-04, API-05)  ───────────────────────────── */
++
++export async function loadMyOffers() {
++  if (state.user.role !== "patient") return;
++  const offers = await api("/api/my-offers");
++  const pending = offers.filter((offer) => offer.status === "pending");
++  const recent = offers.filter((offer) => offer.status !== "pending").slice(0, 5);
++  el("offerPanel").classList.toggle("has-offer", pending.length > 0);
++
++  const pendingHtml = pending
++    .map(
++      (offer) => `
++        <article class="offer-card">
++          <div class="offer-when">
++            <b>${escapeHtml(offer.startTime)}</b>
++            <span>${escapeHtml(dayLabel(offer.date))}</span>
++          </div>
++          <div class="offer-main">
++            <span class="item-title">${escapeHtml(offer.doctorName)}</span>
++            <span class="item-meta">
++              ${escapeHtml(offer.specialization)} · Phòng ${escapeHtml(offer.room)}
++              · ${escapeHtml(offer.startTime)} đến ${escapeHtml(offer.endTime)}
++            </span>
++            <span class="item-meta">
++              Trả lời trước ${escapeHtml(clockTime(offer.expiresAt))}
++              · <b class="countdown" data-expires="${escapeHtml(offer.expiresAt)}">${escapeHtml(remainingText(offer.expiresAt))}</b>
++            </span>
++          </div>
++          <div class="offer-actions">
++            <select data-type-for="${escapeHtml(offer.id)}" aria-label="Hình thức khám">
++              <option value="in_person" selected>Khám trực tiếp</option>
++              <option value="online">Tư vấn online</option>
++            </select>
++            <button class="btn btn--primary btn--sm" data-accept="${escapeHtml(offer.id)}">Nhận lịch này</button>
++          </div>
++        </article>
++      `,
++    )
++    .join("");
++
++  const recentHtml = recent.length
++    ? `<p class="offer-sub">Đề xuất trước đây</p><ul class="items">${recent
++        .map(
++          (offer) => `
++            <li class="item">
++              <span class="item-main">
++                <span class="item-title">${escapeHtml(offer.doctorName)}</span>
++                <span class="item-meta">${escapeHtml(dayLabel(offer.date))} · ${escapeHtml(offer.startTime)} đến ${escapeHtml(offer.endTime)}</span>
++                ${
++                  offer.status === "accepted"
++                    ? '<span class="item-meta">Lịch đã có trong mục Lịch của tôi.</span>'
++                    : offer.status === "expired"
++                      ? '<span class="item-meta">Bạn không trả lời kịp. Bạn vẫn ở trong danh sách chờ.</span>'
++                      : ""
++                }
++              </span>
++              <span class="item-actions">${offerChip(offerLabels[offer.status] || offer.status, offer.status)}</span>
++            </li>`,
++        )
++        .join("")}</ul>`
++    : "";
++
++  const list = el("myOffers");
++  list.innerHTML = (pendingHtml || empty("Chưa có đề xuất nào cho bạn.")) + recentHtml;
++  onClick(list, "[data-accept]", (button) => acceptOffer(Number(button.dataset.accept), button));
++}
++
++async function acceptOffer(id, button) {
++  const type = el("myOffers").querySelector(`[data-type-for="${id}"]`).value;
++  // SR-16: khóa nút khi đang gửi để bấm nhiều lần không tạo yêu cầu lặp.
++  button.disabled = true;
++  button.textContent = "Đang gửi...";
++  try {
++    await api(`/api/offers/${id}/accept`, { method: "POST", body: JSON.stringify({ type }) });
++    toast("Đã nhận lịch khám. Lịch mới có trong mục Lịch của tôi");
++  } finally {
++    // Thành công hay thất bại (hết hạn, khung giờ đã đổi, trùng giờ) đều tải lại để thấy trạng thái mới.
++    window.dispatchEvent(new CustomEvent("medbook:reload"));
++  }
++}
+diff --git a/medbook-day3-activity1-dev/public/styles.css b/medbook-day3-activity1-dev/public/styles.css
+index 3b8dfc8..f33f897 100644
+--- a/medbook-day3-activity1-dev/public/styles.css
++++ b/medbook-day3-activity1-dev/public/styles.css
+@@ -1325,3 +1325,143 @@ select {
+     scroll-behavior: auto !important;
+   }
+ }
++
++/* ─────────────────────────────  ĐỀ XUẤT CHO BỆNH NHÂN (API-04, API-05)  ───────────────────────────── */
++
++.panel--offer {
++  margin-bottom: var(--gap-5);
++}
++
++.panel--offer.has-offer {
++  border-color: var(--warn-line);
++  box-shadow: 0 0 0 3px var(--warn-tint), var(--shadow-1);
++}
++
++.item-wrap {
++  padding: var(--gap-2) var(--gap-5) var(--gap-5);
++  max-height: 34rem;
++  overflow-y: auto;
++}
++
++.items {
++  display: flex;
++  flex-direction: column;
++  gap: var(--gap-2);
++  margin: 0;
++  padding: 0;
++  list-style: none;
++}
++
++.item {
++  display: flex;
++  align-items: flex-start;
++  justify-content: space-between;
++  gap: var(--gap-3);
++  padding: var(--gap-3) var(--gap-4);
++  border: 1px solid var(--line);
++  border-radius: var(--r-md);
++  background: var(--surface);
++}
++
++.item-main {
++  display: flex;
++  flex-direction: column;
++  gap: 0.2rem;
++  min-width: 0;
++}
++
++.item-title {
++  display: flex;
++  flex-wrap: wrap;
++  gap: var(--gap-2);
++  font-weight: 600;
++}
++
++.item-title .mono {
++  color: var(--muted);
++  font-weight: 500;
++}
++
++.item-meta {
++  color: var(--muted);
++  font-size: var(--text-sm);
++}
++
++.item-warn {
++  color: var(--warn);
++  font-size: var(--text-sm);
++  font-weight: 560;
++}
++
++.item-actions {
++  display: flex;
++  flex-wrap: wrap;
++  justify-content: flex-end;
++  gap: var(--gap-2);
++}
++
++.offer-card {
++  display: grid;
++  grid-template-columns: auto 1fr auto;
++  align-items: center;
++  gap: var(--gap-4);
++  margin-bottom: var(--gap-3);
++  padding: var(--gap-4);
++  border: 1px solid var(--warn-line);
++  border-radius: var(--r-md);
++  background: var(--warn-tint);
++}
++
++.offer-card:last-child {
++  margin-bottom: 0;
++}
++
++.offer-when {
++  display: flex;
++  flex-direction: column;
++  align-items: center;
++  min-width: 6rem;
++}
++
++.offer-when b {
++  font-size: var(--text-lg, 1.4rem);
++}
++
++.offer-when span {
++  color: var(--muted);
++  font-size: var(--text-xs);
++  text-align: center;
++}
++
++.offer-main {
++  display: flex;
++  flex-direction: column;
++  gap: 0.2rem;
++  min-width: 0;
++}
++
++.offer-actions {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: var(--gap-2);
++}
++
++.countdown {
++  color: var(--warn);
++  font-variant-numeric: tabular-nums;
++}
++
++.offer-sub {
++  margin: var(--gap-3) 0 var(--gap-2);
++  color: var(--muted);
++  font-size: var(--text-xs);
++  font-weight: 620;
++  text-transform: uppercase;
++}
++
++@media (max-width: 640px) {
++  .offer-card {
++    grid-template-columns: 1fr;
++  }
++}
+diff --git a/medbook-day3-activity1-dev/scripts/demo-offer.js b/medbook-day3-activity1-dev/scripts/demo-offer.js
+new file mode 100644
+index 0000000..42d95f4
+--- /dev/null
++++ b/medbook-day3-activity1-dev/scripts/demo-offer.js
+@@ -0,0 +1,113 @@
++// Tạo một đề xuất "đang chờ" để chạy thử API-05 trên giao diện khi chưa có Offer Engine (T4).
++// Chỉ dùng cho môi trường demo và kiểm thử thủ công; không chạy trong npm start hay npm test.
++//
++//   npm run demo:offer                 đề xuất cho bệnh nhân 1 (Nguyễn Minh An), hạn 15 phút
++//   npm run demo:offer -- 2 1          đề xuất cho bệnh nhân 2, hạn 1 phút (thử hết hạn)
++const { pool } = require("../src/db/pool");
++
++const OFFER_MINUTES_DEFAULT = 15; // BR-11: X = 15 phút
++const STAFF_USER_ID = 2; // Điều phối viên Mai (dữ liệu seed)
++const DOCTOR_ID = 1; // BS. Phạm Mạnh Hùng, Tim mạch
++
++async function createDemoOffer(patientId, minutes) {
++  const client = await pool.connect();
++  try {
++    await client.query("begin");
++
++    const patient = (
++      await client.query(
++        `select p.id, p.name, u.email from patients p join users u on u.patient_id = p.id where p.id = $1`,
++        [patientId],
++      )
++    ).rows[0];
++    if (!patient) throw new Error(`Không có bệnh nhân ${patientId} trong dữ liệu mẫu`);
++
++    const pending = (
++      await client.query("select id from slot_offers where patient_id = $1 and status = 'pending'", [patientId])
++    ).rows[0];
++    if (pending) throw new Error(`Bệnh nhân này đã có đề xuất #${pending.id} đang chờ (DC-2). Nhận hoặc chạy lại seed trước.`);
++
++    // Khung giờ 30 phút, 3 ngày sau theo giờ Việt Nam, không giao với slot nào của bác sĩ và lịch nào của bệnh nhân.
++    const slot = (
++      await client.query(
++        `with day as (select (now() at time zone 'Asia/Ho_Chi_Minh')::date + 3 as d),
++         candidate as (
++           select day.d as date, t::time as start_time, (t + interval '30 minutes')::time as end_time
++           from day, generate_series(timestamp '2000-01-01 07:00', timestamp '2000-01-01 16:30', interval '30 minutes') as t
++         )
++         insert into slots (doctor_id, date, start_time, end_time, status)
++         select $1, c.date, c.start_time, c.end_time, 'available'
++         from candidate c
++         where not exists (
++           select 1 from slots s where s.doctor_id = $1 and s.date = c.date
++             and s.start_time < c.end_time and c.start_time < s.end_time)
++           and not exists (
++           select 1 from appointments a join slots s on s.id = a.slot_id
++           where a.patient_id = $2 and a.status in ('booked', 'confirmed') and s.date = c.date
++             and s.start_time < c.end_time and c.start_time < s.end_time)
++         order by c.start_time
++         limit 1
++         returning id, to_char(date, 'YYYY-MM-DD') as date, to_char(start_time, 'HH24:MI') as start`,
++        [DOCTOR_ID, patientId],
++      )
++    ).rows[0];
++    if (!slot) throw new Error("Không còn khung giờ trống để tạo đề xuất demo");
++
++    const entry =
++      (
++        await client.query(
++          `select w.id from waitlist_entries w join doctors d on d.specialization_id = w.specialization_id
++           where w.patient_id = $1 and d.id = $2 and w.status = 'waiting'`,
++          [patientId, DOCTOR_ID],
++        )
++      ).rows[0] ||
++      (
++        await client.query(
++          `insert into waitlist_entries (patient_id, specialization_id, doctor_id, priority, created_by)
++           select $1, specialization_id, id, 'high', $3 from doctors where id = $2
++           returning id`,
++          [patientId, DOCTOR_ID, STAFF_USER_ID],
++        )
++      ).rows[0];
++
++    const vacancy = (
++      await client.query("insert into slot_vacancies (slot_id, reason) values ($1, 'cancelled') returning id", [slot.id])
++    ).rows[0];
++
++    const offer = (
++      await client.query(
++        `insert into slot_offers (vacancy_id, slot_id, waitlist_entry_id, patient_id, slot_date, slot_start, slot_end, expires_at)
++         select $1, s.id, $2, $3, s.date, s.start_time, s.end_time, now() + make_interval(mins => $4)
++         from slots s where s.id = $5
++         returning id`,
++        [vacancy.id, entry.id, patientId, minutes, slot.id],
++      )
++    ).rows[0];
++
++    await client.query("commit");
++    console.log(`Đã tạo đề xuất #${offer.id} cho ${patient.name} (đăng nhập ${patient.email}, mật khẩu demo123)`);
++    console.log(`Khung giờ ${slot.date} ${slot.start}, hạn trả lời ${minutes} phút.`);
++  } catch (error) {
++    await client.query("rollback");
++    throw error;
++  } finally {
++    client.release();
++  }
++}
++
++if (require.main === module) {
++  const patientId = Number(process.argv[2] || 1);
++  const minutes = Number(process.argv[3] || OFFER_MINUTES_DEFAULT);
++  if (!Number.isInteger(patientId) || patientId <= 0 || !Number.isInteger(minutes) || minutes <= 0) {
++    console.error("Cách dùng: npm run demo:offer -- [mã bệnh nhân] [số phút]");
++    process.exit(1);
++  }
++  createDemoOffer(patientId, minutes)
++    .then(() => pool.end())
++    .catch((error) => {
++      console.error(error.message);
++      pool.end().finally(() => process.exit(1));
++    });
++}
++
++module.exports = { createDemoOffer };
+diff --git a/medbook-day3-activity1-dev/server.js b/medbook-day3-activity1-dev/server.js
+index fcb6d78..4ab4e0e 100644
+--- a/medbook-day3-activity1-dev/server.js
++++ b/medbook-day3-activity1-dev/server.js
+@@ -6,6 +6,8 @@ const { seed } = require("./src/db/seed");
+ const authRoutes = require("./src/routes/auth.routes");
+ const doctorRoutes = require("./src/routes/doctors.routes");
+ const appointmentRoutes = require("./src/routes/appointments.routes");
++const waitlistRoutes = require("./src/routes/waitlist.routes");
++const { featureErrorHandler } = require("./src/middleware/featureErrorHandler");
+ 
+ const PORT = Number(process.env.PORT || 4300);
+ 
+@@ -26,6 +28,10 @@ app.get("/health", async (req, res, next) => {
+ app.use("/api", authRoutes);
+ app.use("/api", doctorRoutes);
+ app.use("/api", appointmentRoutes);
++app.use("/api", waitlistRoutes);
++// Lỗi của API danh sách chờ, kể cả body JSON hỏng, được xử lý riêng (AC-05.10); endpoint cũ không đổi.
++app.use("/api/offers", featureErrorHandler);
++app.use("/api/my-offers", featureErrorHandler);
+ 
+ app.use("/api", (req, res) => {
+   res.status(404).json({ error: "Không tìm thấy API" });
+diff --git a/medbook-day3-activity1-dev/src/db/migrate.js b/medbook-day3-activity1-dev/src/db/migrate.js
+index 7cc79f4..fdd035c 100644
+--- a/medbook-day3-activity1-dev/src/db/migrate.js
++++ b/medbook-day3-activity1-dev/src/db/migrate.js
+@@ -54,6 +54,77 @@ async function migrate() {
+       on appointments(slot_id)
+       where status in ('booked', 'confirmed');
+ 
++    -- Danh sách chờ (ENT-01 → ENT-04, Blueprint §3.1)
++    create table if not exists waitlist_entries (
++      id serial primary key,
++      patient_id integer not null references patients(id),
++      specialization_id integer not null references specializations(id),
++      doctor_id integer references doctors(id),
++      priority varchar(10) not null check (priority in ('urgent', 'high', 'normal')),
++      status varchar(20) not null default 'waiting' check (status in ('waiting', 'fulfilled', 'removed')),
++      created_by integer references users(id),
++      created_at timestamptz not null default now()
++    );
++
++    create table if not exists slot_vacancies (
++      id serial primary key,
++      slot_id integer not null references slots(id),
++      reason varchar(20) not null check (reason in ('cancelled', 'reopened')),
++      source_appointment_id integer references appointments(id),
++      status varchar(20) not null default 'open'
++        check (status in ('open', 'filled', 'exhausted', 'too_late', 'slot_taken')),
++      created_at timestamptz not null default now(),
++      closed_at timestamptz
++    );
++
++    create table if not exists slot_offers (
++      id serial primary key,
++      vacancy_id integer not null references slot_vacancies(id),
++      slot_id integer not null references slots(id),
++      waitlist_entry_id integer not null references waitlist_entries(id),
++      patient_id integer not null references patients(id),
++      status varchar(20) not null default 'pending'
++        check (status in ('pending', 'accepted', 'declined', 'expired', 'invalidated')),
++      slot_date date not null,
++      slot_start time not null,
++      slot_end time not null,
++      created_at timestamptz not null default now(),
++      expires_at timestamptz not null,
++      responded_at timestamptz,
++      appointment_id integer references appointments(id)
++    );
++
++    create table if not exists notifications (
++      id serial primary key,
++      recipient_patient_id integer references patients(id),
++      recipient_role varchar(20) check (recipient_role in ('staff')),
++      kind varchar(40) not null,
++      offer_id integer references slot_offers(id),
++      vacancy_id integer references slot_vacancies(id),
++      message text not null,
++      created_at timestamptz not null default now(),
++      check ((recipient_patient_id is null) <> (recipient_role is null))
++    );
++
++    -- CX-02: ảnh chụp giờ kết thúc (DB tạo trước bản sửa này chưa có cột)
++    alter table slot_offers add column if not exists slot_end time;
++
++    -- DC-1, DC-2: mỗi slot và mỗi bệnh nhân tối đa một đề xuất pending
++    create unique index if not exists one_pending_offer_per_slot
++      on slot_offers(slot_id) where status = 'pending';
++    create unique index if not exists one_pending_offer_per_patient
++      on slot_offers(patient_id) where status = 'pending';
++    -- DC-3: mỗi slot tối đa một vacancy open
++    create unique index if not exists one_open_vacancy_per_slot
++      on slot_vacancies(slot_id) where status = 'open';
++    -- DC-4 (C-1): một lượt chờ waiting cho mỗi bệnh nhân, mỗi chuyên khoa
++    create unique index if not exists one_waiting_entry_per_patient_specialization
++      on waitlist_entries(patient_id, specialization_id) where status = 'waiting';
++    -- DC-10
++    create index if not exists waitlist_entries_status_specialization
++      on waitlist_entries(status, specialization_id);
++    create index if not exists slot_offers_vacancy_patient on slot_offers(vacancy_id, patient_id);
++    create index if not exists appointments_patient on appointments(patient_id);
+   `);
+ }
+ 
+diff --git a/medbook-day3-activity1-dev/src/db/pool.js b/medbook-day3-activity1-dev/src/db/pool.js
+index 074c5b4..ceefa51 100644
+--- a/medbook-day3-activity1-dev/src/db/pool.js
++++ b/medbook-day3-activity1-dev/src/db/pool.js
+@@ -1,7 +1,7 @@
+ const { Pool } = require("pg");
+ 
+ const DATABASE_URL =
+-  process.env.DATABASE_URL || "postgres://medbook:medbook@localhost:55432/medbook";
++  process.env.DATABASE_URL || "postgres://medbook:medbook@localhost:15432/medbook";
+ 
+ const pool = new Pool({ connectionString: DATABASE_URL });
+ 
+diff --git a/medbook-day3-activity1-dev/src/errors.js b/medbook-day3-activity1-dev/src/errors.js
+index e6b938d..1f0c55c 100644
+--- a/medbook-day3-activity1-dev/src/errors.js
++++ b/medbook-day3-activity1-dev/src/errors.js
+@@ -1,6 +1,9 @@
+ function httpError(statusCode, message) {
+   const error = new Error(message);
+   error.statusCode = statusCode;
++  // Đánh dấu lỗi nghiệp vụ do chính ứng dụng tạo, thông báo được phép trả cho client.
++  // Không dùng tên `expose` vì lỗi của trình đọc JSON (body-parser) cũng có `expose = true`.
++  error.isAppError = true;
+   return error;
+ }
+ 
+diff --git a/medbook-day3-activity1-dev/src/middleware/featureErrorHandler.js b/medbook-day3-activity1-dev/src/middleware/featureErrorHandler.js
+new file mode 100644
+index 0000000..efa5344
+--- /dev/null
++++ b/medbook-day3-activity1-dev/src/middleware/featureErrorHandler.js
+@@ -0,0 +1,20 @@
++// Xử lý lỗi riêng cho các API của danh sách chờ (API-04, API-05).
++// Chỉ gắn cho đường dẫn của chức năng mới, nên 16 endpoint cũ giữ nguyên cách báo lỗi (NT-I).
++// Mục tiêu: client chỉ nhận thông báo tiếng Việt, không bao giờ thấy câu SQL hay lỗi phân tích JSON (AC-05.10).
++function featureErrorHandler(error, req, res, _next) {
++  const status = error.statusCode || error.status;
++  if (error.isAppError && status && status < 500) {
++    return res.status(status).json({ error: error.message });
++  }
++  if (error.code === "23505") {
++    return res.status(409).json({ error: "Khung giờ không còn trống" });
++  }
++  if (status === 400) {
++    // Body không phải JSON hợp lệ: thông báo gốc của trình phân tích là chi tiết kỹ thuật.
++    return res.status(400).json({ error: "Dữ liệu gửi lên không hợp lệ" });
++  }
++  console.error(`[waitlist] ${req.method} ${req.originalUrl || req.path}: ${error.code || ""} ${error.message}`);
++  return res.status(500).json({ error: "Lỗi hệ thống, vui lòng thử lại" });
++}
++
++module.exports = { featureErrorHandler };
+diff --git a/medbook-day3-activity1-dev/src/repositories/appointmentRepository.js b/medbook-day3-activity1-dev/src/repositories/appointmentRepository.js
+index 54b7f3d..a2274fa 100644
+--- a/medbook-day3-activity1-dev/src/repositories/appointmentRepository.js
++++ b/medbook-day3-activity1-dev/src/repositories/appointmentRepository.js
+@@ -28,8 +28,11 @@ function appointmentSelect(where = "") {
+   `;
+ }
+ 
+-async function findDetailedById(id) {
+-  const rows = await query(appointmentSelect("where a.id = $1"), [id]);
++// client (tùy chọn): đọc trong giao dịch đang mở, thấy cả dữ liệu chưa commit (CX-05).
++async function findDetailedById(id, client = null) {
++  const rows = client
++    ? (await client.query(appointmentSelect("where a.id = $1"), [id])).rows
++    : await query(appointmentSelect("where a.id = $1"), [id]);
+   return rows[0] || null;
+ }
+ 
+@@ -79,6 +82,24 @@ async function countActiveBySlot(slotId) {
+   return rows[0].count;
+ }
+ 
++// BR-17 / BR-E02: cùng ngày và hai khoảng [start, end) giao nhau, chỉ xét lịch còn hoạt động.
++async function hasOverlappingActive(client, { patientId, slotId }) {
++  const result = await client.query(
++    `select 1
++     from appointments a
++     join slots mine on mine.id = a.slot_id
++     join slots target on target.id = $2
++     where a.patient_id = $1
++       and a.status in ('booked', 'confirmed')
++       and mine.date = target.date
++       and mine.start_time < target.end_time
++       and target.start_time < mine.end_time
++     limit 1`,
++    [patientId, slotId],
++  );
++  return result.rowCount > 0;
++}
++
+ async function confirmBooked(id) {
+   const rows = await query(
+     "update appointments set status = 'confirmed' where id = $1 and status = 'booked' returning id",
+@@ -96,5 +117,6 @@ module.exports = {
+   findForUpdate,
+   updateStatus,
+   countActiveBySlot,
++  hasOverlappingActive,
+   confirmBooked,
+ };
+diff --git a/medbook-day3-activity1-dev/src/repositories/notificationRepository.js b/medbook-day3-activity1-dev/src/repositories/notificationRepository.js
+new file mode 100644
+index 0000000..af40559
+--- /dev/null
++++ b/medbook-day3-activity1-dev/src/repositories/notificationRepository.js
+@@ -0,0 +1,9 @@
++async function create(client, { recipientPatientId = null, recipientRole = null, kind, offerId = null, vacancyId = null, message }) {
++  await client.query(
++    `insert into notifications (recipient_patient_id, recipient_role, kind, offer_id, vacancy_id, message)
++     values ($1, $2, $3, $4, $5, $6)`,
++    [recipientPatientId, recipientRole, kind, offerId, vacancyId, message],
++  );
++}
++
++module.exports = { create };
+diff --git a/medbook-day3-activity1-dev/src/repositories/offerRepository.js b/medbook-day3-activity1-dev/src/repositories/offerRepository.js
+new file mode 100644
+index 0000000..a8cf811
+--- /dev/null
++++ b/medbook-day3-activity1-dev/src/repositories/offerRepository.js
+@@ -0,0 +1,75 @@
++const { query } = require("../db/pool");
++
++async function findById(id) {
++  const rows = await query(
++    `select id, vacancy_id as "vacancyId", patient_id as "patientId", status
++     from slot_offers where id = $1`,
++    [id],
++  );
++  return rows[0] || null;
++}
++
++// expired: tính trong DB để không lệch đồng hồ giữa app và PostgreSQL.
++async function findForUpdate(client, id) {
++  const result = await client.query(
++    `select id, vacancy_id, slot_id, waitlist_entry_id, patient_id, status,
++       to_char(slot_date, 'YYYY-MM-DD') as slot_date,
++       to_char(slot_start, 'HH24:MI:SS') as slot_start,
++       to_char(slot_end, 'HH24:MI:SS') as slot_end,
++       expires_at <= now() as expired
++     from slot_offers where id = $1 for update`,
++    [id],
++  );
++  return result.rows[0] || null;
++}
++
++async function markAccepted(client, { id, appointmentId }) {
++  const result = await client.query(
++    `update slot_offers
++     set status = 'accepted', responded_at = now(), appointment_id = $2
++     where id = $1 and status = 'pending'
++     returning id`,
++    [id, appointmentId],
++  );
++  return result.rows[0] || null;
++}
++
++async function markExpired(client, id) {
++  const result = await client.query(
++    `update slot_offers
++     set status = 'expired', responded_at = now()
++     where id = $1 and status = 'pending'
++     returning id`,
++    [id],
++  );
++  return result.rows[0] || null;
++}
++
++// API-04: chỉ các cột bệnh nhân được thấy. Không có mức ưu tiên, thứ hạng, mã lượt chờ (BR-24).
++// Đề xuất còn pending nhưng đã quá hạn hiển thị là expired, không ghi gì vào DB.
++async function listForPatient(patientId) {
++  return query(
++    `select o.id,
++       case when o.status = 'pending' and o.expires_at <= now() then 'expired' else o.status end as status,
++       d.name as "doctorName",
++       sp.name as specialization,
++       d.room,
++       to_char(o.slot_date, 'YYYY-MM-DD') as date,
++       to_char(o.slot_start, 'HH24:MI') as "startTime",
++       to_char(o.slot_end, 'HH24:MI') as "endTime",
++       o.expires_at as "expiresAt",
++       o.created_at as "createdAt",
++       o.responded_at as "respondedAt",
++       o.appointment_id as "appointmentId"
++     from slot_offers o
++     join slots s on s.id = o.slot_id
++     join doctors d on d.id = s.doctor_id
++     join specializations sp on sp.id = d.specialization_id
++     where o.patient_id = $1
++     order by (o.status = 'pending' and o.expires_at > now()) desc, o.created_at desc, o.id desc
++     limit 20`,
++    [patientId],
++  );
++}
++
++module.exports = { findById, findForUpdate, markAccepted, markExpired, listForPatient };
+diff --git a/medbook-day3-activity1-dev/src/repositories/slotRepository.js b/medbook-day3-activity1-dev/src/repositories/slotRepository.js
+index 2cf7e19..4e0c4d9 100644
+--- a/medbook-day3-activity1-dev/src/repositories/slotRepository.js
++++ b/medbook-day3-activity1-dev/src/repositories/slotRepository.js
+@@ -63,7 +63,9 @@ async function findDetailedById(id) {
+ 
+ async function findForUpdate(client, slotId) {
+   const result = await client.query(
+-    "select id, status from slots where id = $1 for update",
++    `select id, status, to_char(date, 'YYYY-MM-DD') as date, to_char(start_time, 'HH24:MI:SS') as start_time,
++       to_char(end_time, 'HH24:MI:SS') as end_time
++     from slots where id = $1 for update`,
+     [slotId],
+   );
+   return result.rows[0] || null;
+diff --git a/medbook-day3-activity1-dev/src/repositories/vacancyRepository.js b/medbook-day3-activity1-dev/src/repositories/vacancyRepository.js
+new file mode 100644
+index 0000000..39ed6cf
+--- /dev/null
++++ b/medbook-day3-activity1-dev/src/repositories/vacancyRepository.js
+@@ -0,0 +1,19 @@
++async function findForUpdate(client, id) {
++  const result = await client.query(
++    "select id, slot_id, status from slot_vacancies where id = $1 for update",
++    [id],
++  );
++  return result.rows[0] || null;
++}
++
++async function close(client, { id, status }) {
++  const result = await client.query(
++    `update slot_vacancies set status = $2, closed_at = now()
++     where id = $1 and status = 'open'
++     returning id`,
++    [id, status],
++  );
++  return result.rows[0] || null;
++}
++
++module.exports = { findForUpdate, close };
+diff --git a/medbook-day3-activity1-dev/src/repositories/waitlistRepository.js b/medbook-day3-activity1-dev/src/repositories/waitlistRepository.js
+new file mode 100644
+index 0000000..bfee321
+--- /dev/null
++++ b/medbook-day3-activity1-dev/src/repositories/waitlistRepository.js
+@@ -0,0 +1,11 @@
++async function markFulfilled(client, { id, patientId }) {
++  const result = await client.query(
++    `update waitlist_entries set status = 'fulfilled'
++     where id = $1 and patient_id = $2 and status = 'waiting'
++     returning id`,
++    [id, patientId],
++  );
++  return result.rows[0] || null;
++}
++
++module.exports = { markFulfilled };
+diff --git a/medbook-day3-activity1-dev/src/routes/waitlist.routes.js b/medbook-day3-activity1-dev/src/routes/waitlist.routes.js
+new file mode 100644
+index 0000000..4043013
+--- /dev/null
++++ b/medbook-day3-activity1-dev/src/routes/waitlist.routes.js
+@@ -0,0 +1,32 @@
++const express = require("express");
++const offerService = require("../services/offerService");
++const { demoAuth } = require("../middleware/demoAuth");
++const { requireRole } = require("../middleware/requireRole");
++
++const router = express.Router();
++
++// API-04. Bệnh nhân chỉ thấy đề xuất của chính mình (BR-E09, BR-24).
++router.get("/my-offers", demoAuth, requireRole("patient"), async (req, res, next) => {
++  try {
++    const offers = await offerService.listMyOffers({ patientId: req.user.patientId });
++    res.json({ data: offers });
++  } catch (error) {
++    next(error);
++  }
++});
++
++// API-05. Chỉ lấy đúng trường cần, không ghép ...req.body (HT-GAP-07).
++router.post("/offers/:id/accept", demoAuth, requireRole("patient"), async (req, res, next) => {
++  try {
++    const appointment = await offerService.acceptOffer({
++      offerId: req.params.id,
++      patientId: req.user.patientId,
++      type: req.body && req.body.type,
++    });
++    res.status(201).json({ data: appointment });
++  } catch (error) {
++    next(error);
++  }
++});
++
++module.exports = router;
+diff --git a/medbook-day3-activity1-dev/src/services/offerService.js b/medbook-day3-activity1-dev/src/services/offerService.js
+new file mode 100644
+index 0000000..0cd3c40
+--- /dev/null
++++ b/medbook-day3-activity1-dev/src/services/offerService.js
+@@ -0,0 +1,112 @@
++const pool = require("../db/pool");
++const offerRepository = require("../repositories/offerRepository");
++const vacancyRepository = require("../repositories/vacancyRepository");
++const waitlistRepository = require("../repositories/waitlistRepository");
++const notificationRepository = require("../repositories/notificationRepository");
++const slotRepository = require("../repositories/slotRepository");
++const appointmentRepository = require("../repositories/appointmentRepository");
++const { toInt } = require("../utils/validate");
++const { httpError } = require("../errors");
++
++const APPOINTMENT_TYPES = ["in_person", "online"];
++const MAX_INT = 2147483647; // giới hạn kiểu integer của PostgreSQL (RV-01)
++
++function normalizeOfferId(value) {
++  const id = toInt(value);
++  if (!id || id <= 0 || id > MAX_INT || String(id) !== String(value).trim()) {
++    throw httpError(400, "Mã đề xuất không hợp lệ");
++  }
++  return id;
++}
++
++// BR-27: chỉ thiếu trường mới dùng mặc định; null, "" hay giá trị lạ đều 400 (HT-GAP-09, CX-06).
++function normalizeType(type) {
++  if (type === undefined) return "in_person";
++  if (!APPOINTMENT_TYPES.includes(type)) throw httpError(400, "Hình thức khám không hợp lệ");
++  return type;
++}
++
++/**
++ * API-05 · US-05 · Blueprint §2.1 bước 9-10.
++ * Thứ tự kiểm tra: mã sai (400) → không tồn tại (404) → không phải chủ (403) → hình thức sai (400)
++ * → trạng thái, hạn, slot, trùng giờ (409). Thứ tự khóa DC-7: vacancy → offer → slot.
++ */
++async function acceptOffer({ offerId, patientId, type }) {
++  const id = normalizeOfferId(offerId);
++
++  const preview = await offerRepository.findById(id);
++  if (!preview) throw httpError(404, "Không tìm thấy đề xuất");
++  // patient_id của đề xuất không bao giờ đổi, nên kiểm chủ sở hữu được ngay, trước khi mở giao dịch (AC-05.4).
++  if (preview.patientId !== patientId) throw httpError(403, "Không đủ quyền");
++  const appointmentType = normalizeType(type);
++
++  const client = await pool.getClient();
++  let committed = false;
++  try {
++    await client.query("begin");
++    await vacancyRepository.findForUpdate(client, preview.vacancyId);
++    const offer = await offerRepository.findForUpdate(client, id);
++
++    if (offer.status === "expired") throw httpError(409, "Đề xuất đã hết hạn");
++    if (offer.status !== "pending") throw httpError(409, "Đề xuất không còn hiệu lực");
++    if (offer.expired) {
++      // EF-4: quá hạn mà lượt quét chưa chạy thì đánh dấu luôn, rồi mới báo lỗi.
++      await offerRepository.markExpired(client, id);
++      await client.query("commit");
++      committed = true;
++      throw httpError(409, "Đề xuất đã hết hạn");
++    }
++
++    const slot = await slotRepository.findForUpdate(client, offer.slot_id);
++    if (!slot || slot.status !== "available") throw httpError(409, "Khung giờ không còn trống");
++    if (
++      slot.date !== offer.slot_date ||
++      slot.start_time !== offer.slot_start ||
++      slot.end_time !== offer.slot_end
++    ) {
++      throw httpError(409, "Khung giờ đã thay đổi");
++    }
++    if (await appointmentRepository.hasOverlappingActive(client, { patientId, slotId: offer.slot_id })) {
++      throw httpError(409, "Bạn đã có lịch trùng giờ");
++    }
++
++    await slotRepository.updateStatus(client, offer.slot_id, "booked");
++    const appointment = await appointmentRepository.create(client, {
++      patientId,
++      slotId: offer.slot_id,
++      type: appointmentType,
++    });
++    await offerRepository.markAccepted(client, { id, appointmentId: appointment.id });
++    // CX-04: lượt chờ phải đúng của bệnh nhân này và còn waiting, nếu không thì hủy cả giao dịch.
++    const entry = await waitlistRepository.markFulfilled(client, { id: offer.waitlist_entry_id, patientId });
++    if (!entry) throw httpError(409, "Đề xuất không còn hiệu lực");
++    await vacancyRepository.close(client, { id: offer.vacancy_id, status: "filled" });
++    // BR-20 (EVT-03); không đưa mức ưu tiên vào nội dung (BR-24).
++    await notificationRepository.create(client, {
++      recipientRole: "staff",
++      kind: "offer_accepted",
++      offerId: id,
++      vacancyId: offer.vacancy_id,
++      message: `Đề xuất #${id} đã được bệnh nhân chấp nhận: khung giờ ${offer.slot_date} ${offer.slot_start.slice(0, 5)}, lịch hẹn #${appointment.id}`,
++    });
++    // CX-05: đọc chi tiết lịch ngay trong giao dịch, nên đã commit là chắc chắn có dữ liệu trả về.
++    const detail = await appointmentRepository.findDetailedById(appointment.id, client);
++    await client.query("commit");
++    committed = true;
++    return detail;
++  } catch (error) {
++    if (!committed) await client.query("rollback");
++    // Lớp phòng thủ cuối DC-5: đừng để lỗi PostgreSQL lọt ra client (HT-GAP-06).
++    if (error.code === "23505") throw httpError(409, "Khung giờ không còn trống");
++    throw error;
++  } finally {
++    client.release();
++  }
++}
++
++/** API-04 · US-04: đề xuất của chính bệnh nhân, không có mức ưu tiên hay thứ hạng (BR-24). */
++async function listMyOffers({ patientId }) {
++  return offerRepository.listForPatient(patientId);
++}
++
++module.exports = { acceptOffer, listMyOffers };
+diff --git a/medbook-day3-activity1-dev/tests/waitlist.test.js b/medbook-day3-activity1-dev/tests/waitlist.test.js
+new file mode 100644
+index 0000000..c26ba6d
+--- /dev/null
++++ b/medbook-day3-activity1-dev/tests/waitlist.test.js
+@@ -0,0 +1,584 @@
++// Test cho T5: bệnh nhân chấp nhận đề xuất (API-05, US-05).
++// Mỗi test trỏ về AC trong bai-nop/day2/activity1-requirement/AcceptanceCriteria.md (NT-VIII).
++// Precondition (lượt chờ, vacancy, đề xuất) được tạo bằng SQL vì Offer Engine (T4) chưa có.
++const test = require("node:test");
++const assert = require("node:assert/strict");
++const { app, migrateAndSeed, pool } = require("../server");
++
++// Tài khoản seed: user 1 → bệnh nhân 1 (An), user 3 → bệnh nhân 2 (Linh), user 2 → staff.
++const AN = { userId: 1, patientId: 1 };
++const LINH = { userId: 3, patientId: 2 };
++const STAFF = 2;
++const DAY = "2099-05-10";
++
++let server;
++let baseUrl;
++
++async function request(path, { userId, method = "GET", body } = {}) {
++  const response = await fetch(`${baseUrl}${path}`, {
++    method,
++    headers: {
++      "Content-Type": "application/json",
++      ...(userId ? { "X-Demo-User-Id": String(userId) } : {}),
++    },
++    body: body === undefined ? undefined : JSON.stringify(body),
++  });
++  return { status: response.status, body: await response.json() };
++}
++
++const accept = (offerId, user, body = {}) =>
++  request(`/api/offers/${offerId}/accept`, { userId: user.userId, method: "POST", body });
++
++async function sql(text, params = []) {
++  return (await pool.query(text, params)).rows;
++}
++
++async function createSlot({ doctorId = 1, date = DAY, start = "09:00", end = "09:30", status = "available" } = {}) {
++  const [row] = await sql(
++    `insert into slots (doctor_id, date, start_time, end_time, status) values ($1, $2, $3, $4, $5) returning id`,
++    [doctorId, date, start, end, status],
++  );
++  return row.id;
++}
++
++async function createAppointment(patientId, slotId, status = "booked") {
++  await sql("update slots set status = 'booked' where id = $1", [slotId]);
++  const [row] = await sql(
++    `insert into appointments (patient_id, slot_id, status, type) values ($1, $2, $3, 'in_person') returning id`,
++    [patientId, slotId, status],
++  );
++  return row.id;
++}
++
++// Precondition chung: S trống, P có lượt chờ, vacancy open, đề xuất cho P với hạn tùy chỉnh.
++async function createOffer({ patientId = AN.patientId, slot = {}, expiresIn = "15 minutes", status = "pending" } = {}) {
++  const slotId = await createSlot(slot);
++  const [entry] = await sql(
++    `insert into waitlist_entries (patient_id, specialization_id, doctor_id, priority, created_by)
++     select $1, d.specialization_id, d.id, 'urgent', 2 from slots s join doctors d on d.id = s.doctor_id where s.id = $2
++     returning id`,
++    [patientId, slotId],
++  );
++  const [vacancy] = await sql(
++    `insert into slot_vacancies (slot_id, reason) values ($1, 'cancelled') returning id`,
++    [slotId],
++  );
++  const [offer] = await sql(
++    `insert into slot_offers (vacancy_id, slot_id, waitlist_entry_id, patient_id, status, slot_date, slot_start, slot_end, expires_at)
++     select $1, s.id, $2, $3, $4, s.date, s.start_time, s.end_time, now() + $5::interval from slots s where s.id = $6
++     returning id`,
++    [vacancy.id, entry.id, patientId, status, expiresIn, slotId],
++  );
++  return { offerId: offer.id, slotId, entryId: entry.id, vacancyId: vacancy.id };
++}
++
++async function offerStatus(offerId) {
++  return (await sql("select status from slot_offers where id = $1", [offerId]))[0].status;
++}
++
++async function slotStatus(slotId) {
++  return (await sql("select status from slots where id = $1", [slotId]))[0].status;
++}
++
++async function activeAppointmentsOnSlot(slotId) {
++  return sql(
++    "select id, patient_id from appointments where slot_id = $1 and status in ('booked', 'confirmed')",
++    [slotId],
++  );
++}
++
++test.before(async () => {
++  await migrateAndSeed({ reset: true });
++  server = app.listen(0);
++  await new Promise((resolve) => server.once("listening", resolve));
++  baseUrl = `http://127.0.0.1:${server.address().port}`;
++});
++
++test.beforeEach(async () => {
++  await migrateAndSeed({ reset: true });
++});
++
++test.after(async () => {
++  if (server) await new Promise((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
++  await pool.end();
++});
++
++// AC-05.1
++test("AC-05.1 chấp nhận đề xuất hợp lệ tạo đúng một lịch booked và đóng đề xuất, lượt chờ, vacancy", async () => {
++  const { offerId, slotId, entryId, vacancyId } = await createOffer();
++
++  const res = await accept(offerId, AN, { type: "online" });
++
++  assert.equal(res.status, 201);
++  assert.equal(res.body.data.slotId, slotId);
++  assert.equal(res.body.data.patientId, AN.patientId);
++  assert.equal(res.body.data.status, "booked");
++  assert.equal(res.body.data.type, "online");
++  // BR-24 (CX-09): dữ liệu trả cho bệnh nhân không có mức ưu tiên, dù lượt chờ là urgent.
++  assert.ok(!/priority|urgent|rank/i.test(JSON.stringify(res.body)));
++  assert.equal(await slotStatus(slotId), "booked");
++  assert.equal((await activeAppointmentsOnSlot(slotId)).length, 1);
++  assert.equal(await offerStatus(offerId), "accepted");
++  assert.equal((await sql("select status from waitlist_entries where id = $1", [entryId]))[0].status, "fulfilled");
++  assert.equal((await sql("select status from slot_vacancies where id = $1", [vacancyId]))[0].status, "filled");
++
++  const mine = await request("/api/my-appointments", { userId: AN.userId });
++  assert.ok(mine.body.data.some((a) => a.id === res.body.data.id));
++
++  // Đề xuất không dùng lại được.
++  const again = await accept(offerId, AN);
++  assert.equal(again.status, 409);
++  assert.equal(again.body.error, "Đề xuất không còn hiệu lực");
++});
++
++// AC-05.1 (BR-27 mặc định)
++test("AC-05.1 không chọn hình thức khám thì mặc định in_person", async () => {
++  const { offerId } = await createOffer();
++  const res = await accept(offerId, AN);
++  assert.equal(res.status, 201);
++  assert.equal(res.body.data.type, "in_person");
++});
++
++// AC-05.1 (BR-20, BR-24)
++test("AC-05.1 chấp nhận ghi thông báo cho staff, không lộ mức ưu tiên", async () => {
++  const { offerId } = await createOffer();
++  await accept(offerId, AN);
++  const rows = await sql(
++    "select recipient_role, recipient_patient_id, kind, message from notifications where offer_id = $1",
++    [offerId],
++  );
++  assert.equal(rows.length, 1);
++  assert.equal(rows[0].recipient_role, "staff");
++  assert.equal(rows[0].kind, "offer_accepted");
++  assert.doesNotMatch(rows[0].message, /urgent|high|normal|ưu tiên/i);
++});
++
++// AC-05.2
++test("AC-05.2 còn 1 giây tới hạn vẫn chấp nhận được", async () => {
++  const { offerId } = await createOffer({ expiresIn: "1 second" });
++  const res = await accept(offerId, AN);
++  assert.equal(res.status, 201);
++});
++
++// AC-05.3
++test("AC-05.3 có lịch khác không trùng giờ thì vẫn tạo lịch mới, lịch cũ giữ nguyên", async () => {
++  const otherSlot = await createSlot({ doctorId: 2, start: "14:00", end: "14:30" });
++  const oldAppointment = await createAppointment(AN.patientId, otherSlot);
++  const { offerId } = await createOffer({ slot: { start: "09:00", end: "09:30" } });
++
++  const res = await accept(offerId, AN);
++
++  assert.equal(res.status, 201);
++  const old = await sql("select status from appointments where id = $1", [oldAppointment]);
++  assert.equal(old[0].status, "booked");
++});
++
++// AC-05.4
++test("AC-05.4 bệnh nhân khác chấp nhận hộ bị 403, đề xuất giữ nguyên hiệu lực", async () => {
++  const { offerId, slotId } = await createOffer({ patientId: AN.patientId });
++
++  const res = await accept(offerId, LINH);
++
++  assert.equal(res.status, 403);
++  assert.equal(res.body.error, "Không đủ quyền");
++  assert.equal(await offerStatus(offerId), "pending");
++  assert.equal(await slotStatus(slotId), "available");
++  assert.equal((await activeAppointmentsOnSlot(slotId)).length, 0);
++});
++
++// AC-05.4 (vai trò)
++test("AC-05.4 staff không gọi được API chấp nhận của bệnh nhân", async () => {
++  const { offerId } = await createOffer();
++  const res = await request(`/api/offers/${offerId}/accept`, { userId: STAFF, method: "POST", body: {} });
++  assert.equal(res.status, 403);
++});
++
++// AC-05.5
++test("AC-05.5 đề xuất đã từ chối thì không chấp nhận được", async () => {
++  const { offerId, slotId } = await createOffer({ status: "declined" });
++
++  const res = await accept(offerId, AN);
++
++  assert.equal(res.status, 409);
++  assert.equal(res.body.error, "Đề xuất không còn hiệu lực");
++  assert.equal((await activeAppointmentsOnSlot(slotId)).length, 0);
++});
++
++// AC-05.6
++test("AC-05.6 đề xuất quá hạn bị từ chối dù slot còn trống, và được đánh dấu expired", async () => {
++  const { offerId, slotId } = await createOffer({ expiresIn: "-1 minute" });
++
++  const res = await accept(offerId, AN);
++
++  assert.equal(res.status, 409);
++  assert.equal(res.body.error, "Đề xuất đã hết hạn");
++  assert.equal(await offerStatus(offerId), "expired");
++  assert.equal(await slotStatus(slotId), "available");
++  assert.equal((await activeAppointmentsOnSlot(slotId)).length, 0);
++
++  // CX-01: bấm lại sau khi đã đánh dấu expired vẫn nhận đúng lý do "hết hạn".
++  const again = await accept(offerId, AN);
++  assert.equal(again.status, 409);
++  assert.equal(again.body.error, "Đề xuất đã hết hạn");
++  assert.equal((await activeAppointmentsOnSlot(slotId)).length, 0);
++});
++
++// AC-05.6 (CX-01): lượt quét đã đổi sang expired trước khi bệnh nhân bấm.
++test("AC-05.6 đề xuất đã bị lượt quét đánh dấu expired thì báo đã hết hạn", async () => {
++  const { offerId, slotId } = await createOffer({ status: "expired" });
++  const res = await accept(offerId, AN);
++  assert.equal(res.status, 409);
++  assert.equal(res.body.error, "Đề xuất đã hết hạn");
++  assert.equal((await activeAppointmentsOnSlot(slotId)).length, 0);
++});
++
++// AC-05.7
++test("AC-05.7 slot đã có lịch của người khác thì từ chối, lịch người kia giữ nguyên", async () => {
++  const { offerId, slotId } = await createOffer();
++  const linhAppointment = await createAppointment(LINH.patientId, slotId);
++
++  const res = await accept(offerId, AN);
++
++  assert.equal(res.status, 409);
++  assert.equal(res.body.error, "Khung giờ không còn trống");
++  assert.equal(await slotStatus(slotId), "booked");
++  assert.deepEqual(await activeAppointmentsOnSlot(slotId), [{ id: linhAppointment, patient_id: LINH.patientId }]);
++  assert.equal(await offerStatus(offerId), "pending");
++});
++
++// AC-05.7 (chặn giờ)
++test("AC-05.7 slot bị nhân viên chặn giờ thì từ chối", async () => {
++  const { offerId, slotId } = await createOffer();
++  const block = await request(`/api/slots/${slotId}`, { userId: STAFF, method: "PUT", body: { status: "booked" } });
++  assert.equal(block.status, 200);
++
++  const res = await accept(offerId, AN);
++
++  assert.equal(res.status, 409);
++  assert.equal(res.body.error, "Khung giờ không còn trống");
++  assert.equal((await activeAppointmentsOnSlot(slotId)).length, 0);
++});
++
++// AC-05.8
++test("AC-05.8 bệnh nhân đã có lịch trùng giờ thì từ chối, lịch vừa đặt giữ nguyên", async () => {
++  const { offerId, slotId } = await createOffer({ slot: { doctorId: 1, start: "09:00", end: "09:30" } });
++  // Sau khi nhận đề xuất, An tự đặt một slot bác sĩ khác giao giờ 09:15-09:45.
++  const otherSlot = await createSlot({ doctorId: 2, start: "09:15", end: "09:45" });
++  const booked = await request("/api/appointments", { userId: AN.userId, method: "POST", body: { slotId: otherSlot } });
++  assert.equal(booked.status, 201);
++
++  const res = await accept(offerId, AN);
++
++  assert.equal(res.status, 409);
++  assert.equal(res.body.error, "Bạn đã có lịch trùng giờ");
++  assert.equal((await activeAppointmentsOnSlot(slotId)).length, 0);
++  assert.equal((await activeAppointmentsOnSlot(otherSlot)).length, 1);
++});
++
++// AC-05.8 (biên): slot liền kề không tính là trùng.
++test("AC-05.8 lịch kết thúc đúng lúc slot đề xuất bắt đầu không bị coi là trùng", async () => {
++  const before = await createSlot({ doctorId: 2, start: "08:30", end: "09:00" });
++  await createAppointment(AN.patientId, before);
++  const { offerId } = await createOffer({ slot: { start: "09:00", end: "09:30" } });
++
++  const res = await accept(offerId, AN);
++  assert.equal(res.status, 201);
++});
++
++// AC-05.9 (P1 gửi hai lần)
++test("AC-05.9 hai yêu cầu chấp nhận đồng thời chỉ một thành công, bên kia 409 rõ ràng", async () => {
++  const { offerId, slotId } = await createOffer();
++
++  const results = await Promise.all([accept(offerId, AN), accept(offerId, AN)]);
++
++  assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
++  assert.equal(results.find((r) => r.status === 409).body.error, "Đề xuất không còn hiệu lực");
++  assert.equal((await activeAppointmentsOnSlot(slotId)).length, 1);
++});
++
++// AC-05.9 (chấp nhận vs đặt trực tiếp)
++test("AC-05.9 chấp nhận đồng thời với người khác đặt trực tiếp: đúng một lịch hoạt động, không lỗi 500", async () => {
++  const { offerId, slotId } = await createOffer();
++
++  const results = await Promise.all([
++    accept(offerId, AN),
++    request("/api/appointments", { userId: LINH.userId, method: "POST", body: { slotId } }),
++  ]);
++
++  assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
++  assert.ok(results.every((r) => r.status < 500));
++  assert.equal((await activeAppointmentsOnSlot(slotId)).length, 1);
++});
++
++// AC-10.7 (CX-07): câu lệnh hết hạn của lượt quét có điều kiện thời gian thì không đụng đề xuất còn hạn.
++const SWEEP_EXPIRE = `update slot_offers set status = 'expired', responded_at = now()
++  where id = $1 and status = 'pending' and expires_at <= now()`;
++
++test("AC-10.7 lượt quét không làm hết hạn đề xuất còn hạn; bệnh nhân vẫn nhận được", async () => {
++  const { offerId } = await createOffer();
++  const sweep = await pool.query(SWEEP_EXPIRE, [offerId]);
++  assert.equal(sweep.rowCount, 0);
++  assert.equal((await accept(offerId, AN)).status, 201);
++});
++
++test("AC-10.7 chấp nhận đúng lúc chạm hạn, chạy cùng lượt quét: chỉ một kết quả xảy ra", async () => {
++  for (let round = 0; round < 5; round += 1) {
++    await migrateAndSeed({ reset: true });
++    const { offerId, slotId } = await createOffer({ expiresIn: "150 milliseconds" });
++    await new Promise((resolve) => setTimeout(resolve, 140));
++
++    const [res, sweep] = await Promise.all([accept(offerId, AN), pool.query(SWEEP_EXPIRE, [offerId])]);
++
++    const status = await offerStatus(offerId);
++    const active = await activeAppointmentsOnSlot(slotId);
++    if (res.status === 201) {
++      assert.equal(sweep.rowCount, 0);
++      assert.equal(status, "accepted");
++      assert.equal(active.length, 1);
++    } else {
++      assert.equal(res.status, 409);
++      assert.equal(res.body.error, "Đề xuất đã hết hạn");
++      assert.equal(status, "expired");
++      assert.equal(active.length, 0);
++    }
++  }
++});
++
++// AC-05.10
++test("AC-05.10 mã đề xuất sai định dạng bị từ chối bằng tiếng Việt, không đổi dữ liệu", async () => {
++  const { offerId } = await createOffer();
++  for (const bad of ["abc", "0", "-5", "1.5", "12abc", "99999999999"]) {
++    const res = await accept(bad, AN);
++    assert.equal(res.status, 400, `id=${bad}`);
++    assert.equal(res.body.error, "Mã đề xuất không hợp lệ");
++  }
++  assert.equal(await offerStatus(offerId), "pending");
++});
++
++// AC-05.10
++test("AC-05.10 mã đề xuất không tồn tại trả 404 tiếng Việt", async () => {
++  const res = await accept(999999, AN);
++  assert.equal(res.status, 404);
++  assert.equal(res.body.error, "Không tìm thấy đề xuất");
++});
++
++// AC-05.10 (BR-27)
++test("AC-05.10 hình thức khám không hợp lệ trả 400, không đổi dữ liệu", async () => {
++  const { offerId, slotId } = await createOffer();
++  for (const type of ["video", null, ""]) {
++    const res = await accept(offerId, AN, { type });
++    assert.equal(res.status, 400, `type=${JSON.stringify(type)}`);
++    assert.equal(res.body.error, "Hình thức khám không hợp lệ");
++  }
++  assert.equal(await offerStatus(offerId), "pending");
++  assert.equal(await slotStatus(slotId), "available");
++});
++
++// AC-05.11
++test("AC-05.11 nhân viên đã sửa giờ slot thì đề xuất không chấp nhận được", async () => {
++  const { offerId, slotId } = await createOffer({ slot: { start: "09:00", end: "09:30" } });
++  const edit = await request(`/api/slots/${slotId}`, {
++    userId: STAFF,
++    method: "PUT",
++    body: { startTime: "10:00", endTime: "10:30" },
++  });
++  assert.equal(edit.status, 200);
++
++  const res = await accept(offerId, AN);
++
++  assert.equal(res.status, 409);
++  assert.equal(res.body.error, "Khung giờ đã thay đổi");
++  assert.equal((await activeAppointmentsOnSlot(slotId)).length, 0);
++});
++
++// AC-05.11 (CX-02): chỉ đổi giờ kết thúc cũng là sửa giờ.
++test("AC-05.11 nhân viên chỉ đổi giờ kết thúc thì đề xuất cũng không chấp nhận được", async () => {
++  const { offerId, slotId } = await createOffer({ slot: { start: "09:00", end: "09:30" } });
++  const edit = await request(`/api/slots/${slotId}`, { userId: STAFF, method: "PUT", body: { endTime: "10:00" } });
++  assert.equal(edit.status, 200);
++
++  const res = await accept(offerId, AN);
++
++  assert.equal(res.status, 409);
++  assert.equal(res.body.error, "Khung giờ đã thay đổi");
++  assert.equal((await activeAppointmentsOnSlot(slotId)).length, 0);
++});
++
++// BR-28 (CX-04): lượt chờ không còn waiting hoặc không thuộc bệnh nhân → hủy cả giao dịch.
++test("BR-28 lượt chờ đã bị rút hoặc thuộc người khác thì không tạo lịch, không đổi gì", async () => {
++  for (const setup of [
++    (entryId) => sql("update waitlist_entries set status = 'removed' where id = $1", [entryId]),
++    (entryId) => sql("update waitlist_entries set patient_id = $2 where id = $1", [entryId, LINH.patientId]),
++  ]) {
++    await migrateAndSeed({ reset: true });
++    const { offerId, slotId, entryId, vacancyId } = await createOffer();
++    await setup(entryId);
++
++    const res = await accept(offerId, AN);
++
++    assert.equal(res.status, 409);
++    assert.equal(res.body.error, "Đề xuất không còn hiệu lực");
++    assert.equal(await offerStatus(offerId), "pending");
++    assert.equal(await slotStatus(slotId), "available");
++    assert.equal((await activeAppointmentsOnSlot(slotId)).length, 0);
++    assert.equal((await sql("select status from slot_vacancies where id = $1", [vacancyId]))[0].status, "open");
++    assert.equal((await sql("select count(*)::int as n from notifications"))[0].n, 0);
++  }
++});
++
++// DC-1 → DC-4 (CX-08): chỉ mục duy nhất ở DB là lớp phòng thủ cuối (NT-V).
++test("DC-1..DC-4 DB từ chối bản ghi trùng và cho phép lại khi bản ghi cũ rời trạng thái", async () => {
++  const { offerId, slotId, entryId, vacancyId } = await createOffer();
++  const otherSlot = await createSlot({ start: "11:00", end: "11:30" });
++  const rejects = (text, params) => assert.rejects(pool.query(text, params), { code: "23505" });
++  const offerInsert = `insert into slot_offers (vacancy_id, slot_id, waitlist_entry_id, patient_id, slot_date, slot_start, slot_end, expires_at)
++    values ($1, $2, $3, $4, '${DAY}', '09:00', '09:30', now() + interval '15 minutes')`;
++  const [linhEntry] = await sql(
++    "insert into waitlist_entries (patient_id, specialization_id, priority) values ($1, 1, 'normal') returning id",
++    [LINH.patientId],
++  );
++
++  await rejects(offerInsert, [vacancyId, slotId, linhEntry.id, LINH.patientId]); // DC-1 cùng slot
++  await rejects(offerInsert, [vacancyId, otherSlot, entryId, AN.patientId]); // DC-2 cùng bệnh nhân
++  await rejects("insert into slot_vacancies (slot_id, reason) values ($1, 'reopened')", [slotId]); // DC-3
++  await rejects(
++    "insert into waitlist_entries (patient_id, specialization_id, priority) values ($1, 1, 'high')",
++    [AN.patientId],
++  ); // DC-4
++
++  // Bản ghi cũ rời trạng thái thuộc chỉ mục thì tạo mới được.
++  await sql("update slot_offers set status = 'declined' where id = $1", [offerId]);
++  await sql("update slot_vacancies set status = 'exhausted' where id = $1", [vacancyId]);
++  await sql("update waitlist_entries set status = 'fulfilled' where id = $1", [entryId]);
++  await pool.query(offerInsert, [vacancyId, slotId, linhEntry.id, LINH.patientId]);
++  await pool.query("insert into slot_vacancies (slot_id, reason) values ($1, 'reopened')", [slotId]);
++  await pool.query(
++    "insert into waitlist_entries (patient_id, specialization_id, priority) values ($1, 1, 'high')",
++    [AN.patientId],
++  );
++});
++
++// Thứ tự kiểm tra (development-context.md mục 9, Q-T2): người không phải chủ luôn nhận 403,
++// kể cả khi gửi kèm hình thức khám sai. Không để lộ cho người khác biết đề xuất có hợp lệ hay không.
++test("AC-05.4 người khác gửi kèm hình thức khám sai vẫn nhận 403, không phải 400", async () => {
++  const { offerId } = await createOffer();
++  const res = await accept(offerId, LINH, { type: "video" });
++  assert.equal(res.status, 403);
++  assert.equal(res.body.error, "Không đủ quyền");
++  assert.equal(await offerStatus(offerId), "pending");
++});
++
++// AC-05.10: "không lộ chi tiết kỹ thuật" áp dụng cả khi body không phải JSON.
++test("AC-05.10 body không phải JSON trả 400 tiếng Việt, không lộ lỗi phân tích, không đổi dữ liệu", async () => {
++  const { offerId, slotId } = await createOffer();
++  const response = await fetch(`${baseUrl}/api/offers/${offerId}/accept`, {
++    method: "POST",
++    headers: { "Content-Type": "application/json", "X-Demo-User-Id": String(AN.userId) },
++    body: "{not json",
++  });
++  const body = await response.json();
++  assert.equal(response.status, 400);
++  assert.equal(body.error, "Dữ liệu gửi lên không hợp lệ");
++  assert.doesNotMatch(JSON.stringify(body), /token|JSON|position|syntax/i);
++  assert.equal(await offerStatus(offerId), "pending");
++  assert.equal(await slotStatus(slotId), "available");
++});
++
++// NT-I: bộ xử lý lỗi mới chỉ gắn cho API của danh sách chờ; endpoint cũ giữ nguyên cách báo lỗi.
++test("NT-I endpoint cũ vẫn báo lỗi body hỏng như trước, không bị bộ xử lý lỗi mới thay đổi", async () => {
++  const response = await fetch(`${baseUrl}/api/appointments`, {
++    method: "POST",
++    headers: { "Content-Type": "application/json", "X-Demo-User-Id": String(AN.userId) },
++    body: "{not json",
++  });
++  const body = await response.json();
++  assert.equal(response.status, 400);
++  assert.notEqual(body.error, "Dữ liệu gửi lên không hợp lệ");
++});
++
++// AC-05.1: lịch trả về là lịch đã ghi trong cùng giao dịch (CX-05), và khớp với "Lịch của tôi".
++test("AC-05.1 lịch trả về sau khi nhận trùng khớp với lịch trong Lịch của tôi", async () => {
++  const { offerId } = await createOffer();
++  const res = await accept(offerId, AN, { type: "online" });
++  assert.equal(res.status, 201);
++  const mine = await request("/api/my-appointments", { userId: AN.userId });
++  assert.deepEqual(
++    mine.body.data.find((item) => item.id === res.body.data.id),
++    res.body.data,
++  );
++});
++
++/* ─────────────────────────  US-04 Xem đề xuất của tôi (API-04, phần tối thiểu của T7)  ───────────────────────── */
++
++test("AC-04.1 bệnh nhân thấy đề xuất đang chờ của mình kèm bác sĩ, phòng, giờ khám và hạn trả lời", async () => {
++  const { offerId } = await createOffer();
++  const res = await request("/api/my-offers", { userId: AN.userId });
++  assert.equal(res.status, 200);
++  assert.equal(res.body.data.length, 1);
++  const offer = res.body.data[0];
++  assert.equal(offer.id, offerId);
++  assert.equal(offer.status, "pending");
++  assert.equal(offer.doctorName, "BS. Phạm Mạnh Hùng");
++  assert.equal(offer.room, "A-201");
++  assert.equal(offer.date, DAY);
++  assert.equal(offer.startTime, "09:00");
++  assert.equal(offer.endTime, "09:30");
++  assert.ok(new Date(offer.expiresAt) > new Date());
++});
++
++test("AC-04.2 API-04 không trả mức ưu tiên, thứ hạng hay mã lượt chờ (BR-24)", async () => {
++  await createOffer();
++  const res = await request("/api/my-offers", { userId: AN.userId });
++  const keys = Object.keys(res.body.data[0]);
++  for (const hidden of ["priority", "rank", "position", "waitlistEntryId", "waitlist_entry_id", "vacancyId", "patientId"]) {
++    assert.ok(!keys.includes(hidden), hidden);
++  }
++  assert.doesNotMatch(JSON.stringify(res.body), /urgent|high|normal/);
++});
++
++test("AC-04.3 bệnh nhân chỉ thấy đề xuất của chính mình, nhân viên bị chặn (BR-E09)", async () => {
++  await createOffer({ patientId: AN.patientId });
++  const linh = await request("/api/my-offers", { userId: LINH.userId });
++  assert.equal(linh.status, 200);
++  assert.deepEqual(linh.body.data, []);
++  const staff = await request("/api/my-offers", { userId: STAFF });
++  assert.equal(staff.status, 403);
++});
++
++test("AC-04.4 đề xuất quá hạn hiển thị là đã hết hạn dù lượt quét chưa chạy, không ghi vào DB", async () => {
++  const { offerId } = await createOffer({ expiresIn: "-1 minute" });
++  const res = await request("/api/my-offers", { userId: AN.userId });
++  assert.equal(res.body.data[0].status, "expired");
++  assert.equal(await offerStatus(offerId), "pending");
++});
++
++test("AC-04.4 sau khi nhận, đề xuất hiển thị đã nhận kèm mã lịch hẹn", async () => {
++  const { offerId } = await createOffer();
++  const accepted = await accept(offerId, AN);
++  const res = await request("/api/my-offers", { userId: AN.userId });
++  assert.equal(res.body.data[0].status, "accepted");
++  assert.equal(res.body.data[0].appointmentId, accepted.body.data.id);
++});
++
++test("AC-04.4 bệnh nhân chưa có đề xuất nào nhận danh sách rỗng", async () => {
++  const res = await request("/api/my-offers", { userId: AN.userId });
++  assert.equal(res.status, 200);
++  assert.deepEqual(res.body.data, []);
++});
++
++/* ─────────────────────────  Dữ liệu demo  ───────────────────────── */
++
++test("Demo: lệnh demo:offer tạo đề xuất nhận được qua API-05, không chèn trùng khi bệnh nhân đã có đề xuất chờ", async () => {
++  const { createDemoOffer } = require("../scripts/demo-offer");
++  const log = console.log;
++  console.log = () => {};
++  try {
++    await createDemoOffer(AN.patientId, 15);
++    await assert.rejects(createDemoOffer(AN.patientId, 15), /đang chờ/);
++  } finally {
++    console.log = log;
++  }
++  const [offer] = await sql("select id from slot_offers where patient_id = $1 and status = 'pending'", [AN.patientId]);
++  const res = await accept(offer.id, AN);
++  assert.equal(res.status, 201);
++});
+diff --git a/medbook-day3-activity1-dev/tests/waitlist.unit.test.js b/medbook-day3-activity1-dev/tests/waitlist.unit.test.js
+new file mode 100644
+index 0000000..fd12b2a
+--- /dev/null
++++ b/medbook-day3-activity1-dev/tests/waitlist.unit.test.js
+@@ -0,0 +1,292 @@
++// Test đơn vị cho T5, không cần CSDL: thay pool, repository và đối tượng response bằng mock.
++// Mục đích: kiểm những nhánh mà test qua HTTP không chạm tới được (lỗi 23505, thứ tự commit / rollback,
++// đọc lịch trong giao dịch), và thứ tự kiểm tra đầu vào. Tên test bắt đầu bằng mã AC, BR hoặc mã review.
++const test = require("node:test");
++const assert = require("node:assert/strict");
++const pool = require("../src/db/pool");
++const offerRepository = require("../src/repositories/offerRepository");
++const vacancyRepository = require("../src/repositories/vacancyRepository");
++const waitlistRepository = require("../src/repositories/waitlistRepository");
++const notificationRepository = require("../src/repositories/notificationRepository");
++const slotRepository = require("../src/repositories/slotRepository");
++const appointmentRepository = require("../src/repositories/appointmentRepository");
++const offerService = require("../src/services/offerService");
++const { featureErrorHandler } = require("../src/middleware/featureErrorHandler");
++const { httpError } = require("../src/errors");
++
++test.after(async () => {
++  await pool.pool.end();
++});
++
++const OFFER = {
++  id: 7,
++  vacancy_id: 3,
++  slot_id: 13,
++  waitlist_entry_id: 5,
++  patient_id: 1,
++  status: "pending",
++  slot_date: "2099-05-10",
++  slot_start: "09:00:00",
++  slot_end: "09:30:00",
++  expired: false,
++};
++const SLOT = { id: 13, status: "available", date: "2099-05-10", start_time: "09:00:00", end_time: "09:30:00" };
++const DETAIL = { id: 40, patientId: 1, slotId: 13, status: "booked", type: "online" };
++
++/** Client giả: ghi lại mọi câu lệnh giao dịch theo thứ tự gọi. */
++function fakeClient(t, events) {
++  return {
++    query: t.mock.fn(async (sql) => {
++      events.push(sql);
++      return { rows: [] };
++    }),
++    release: t.mock.fn(() => events.push("release")),
++  };
++}
++
++/** Dựng toàn bộ phụ thuộc của acceptOffer ở trạng thái "mọi thứ hợp lệ"; test chỉ ghi đè phần cần. */
++function arrange(t, overrides = {}) {
++  const events = [];
++  const client = fakeClient(t, events);
++  const mocks = {
++    getClient: t.mock.method(pool, "getClient", async () => client),
++    findById: t.mock.method(offerRepository, "findById", async () => ({ id: 7, vacancyId: 3, patientId: 1, status: "pending" })),
++    lockVacancy: t.mock.method(vacancyRepository, "findForUpdate", async () => ({ id: 3, status: "open" })),
++    lockOffer: t.mock.method(offerRepository, "findForUpdate", async () => ({ ...OFFER, ...overrides.offer })),
++    markExpired: t.mock.method(offerRepository, "markExpired", async () => ({ id: 7 })),
++    lockSlot: t.mock.method(slotRepository, "findForUpdate", async () => ({ ...SLOT, ...overrides.slot })),
++    overlap: t.mock.method(appointmentRepository, "hasOverlappingActive", async () => overrides.overlap || false),
++    updateSlot: t.mock.method(slotRepository, "updateStatus", async () => {}),
++    create: t.mock.method(appointmentRepository, "create", async () => {
++      events.push("create");
++      return { id: 40 };
++    }),
++    markAccepted: t.mock.method(offerRepository, "markAccepted", async () => ({ id: 7 })),
++    markFulfilled: t.mock.method(waitlistRepository, "markFulfilled", async () =>
++      overrides.entryMissing ? null : { id: 5 },
++    ),
++    closeVacancy: t.mock.method(vacancyRepository, "close", async () => ({ id: 3 })),
++    notify: t.mock.method(notificationRepository, "create", async () => {}),
++    detail: t.mock.method(appointmentRepository, "findDetailedById", async (id, db) => {
++      events.push(db === client ? "detail-in-tx" : "detail-outside-tx");
++      return DETAIL;
++    }),
++  };
++  return { events, client, mocks };
++}
++
++/* ═════════════════════════  Đầu vào và thứ tự kiểm tra  ═════════════════════════ */
++
++test("AC-05.10 mã đề xuất sai bị từ chối trước khi chạm CSDL", async (t) => {
++  const { mocks } = arrange(t);
++  for (const bad of ["abc", "0", "-5", "1.5", "12abc", "99999999999", "", " "]) {
++    await assert.rejects(offerService.acceptOffer({ offerId: bad, patientId: 1 }), {
++      statusCode: 400,
++      message: "Mã đề xuất không hợp lệ",
++    });
++  }
++  assert.equal(mocks.findById.mock.callCount(), 0);
++  assert.equal(mocks.getClient.mock.callCount(), 0);
++});
++
++test("AC-05.10 đề xuất không tồn tại trả 404, không mở giao dịch", async (t) => {
++  const { mocks } = arrange(t);
++  mocks.findById.mock.mockImplementation(async () => null);
++  await assert.rejects(offerService.acceptOffer({ offerId: "7", patientId: 1 }), { statusCode: 404 });
++  assert.equal(mocks.getClient.mock.callCount(), 0);
++});
++
++test("AC-05.4 không phải chủ thì 403 trước khi xét hình thức khám và trước khi mở giao dịch", async (t) => {
++  const { mocks } = arrange(t);
++  await assert.rejects(offerService.acceptOffer({ offerId: "7", patientId: 2, type: "video" }), {
++    statusCode: 403,
++    message: "Không đủ quyền",
++  });
++  assert.equal(mocks.getClient.mock.callCount(), 0);
++});
++
++test("BR-27 hình thức khám: thiếu thì in_person; null, rỗng, giá trị lạ thì 400 sau khi đã xác nhận chủ", async (t) => {
++  const { mocks } = arrange(t);
++  for (const type of [null, "", "video", "IN_PERSON"]) {
++    await assert.rejects(offerService.acceptOffer({ offerId: "7", patientId: 1, type }), {
++      statusCode: 400,
++      message: "Hình thức khám không hợp lệ",
++    });
++  }
++  assert.equal(mocks.getClient.mock.callCount(), 0);
++  await offerService.acceptOffer({ offerId: "7", patientId: 1 });
++  assert.equal(mocks.create.mock.calls[0].arguments[1].type, "in_person");
++});
++
++/* ═════════════════════════  Giao dịch: commit, rollback, release  ═════════════════════════ */
++
++test("AC-05.1 thành công: khóa đúng thứ tự vacancy → offer → slot, đọc lịch trong giao dịch rồi mới commit (CX-05)", async (t) => {
++  const order = [];
++  const { events, mocks } = arrange(t);
++  mocks.lockVacancy.mock.mockImplementation(async () => order.push("vacancy"));
++  mocks.lockOffer.mock.mockImplementation(async () => {
++    order.push("offer");
++    return OFFER;
++  });
++  mocks.lockSlot.mock.mockImplementation(async () => {
++    order.push("slot");
++    return SLOT;
++  });
++
++  const result = await offerService.acceptOffer({ offerId: "7", patientId: 1, type: "online" });
++
++  assert.deepEqual(result, DETAIL);
++  assert.deepEqual(order, ["vacancy", "offer", "slot"]);
++  assert.deepEqual(events, ["begin", "create", "detail-in-tx", "commit", "release"]);
++  assert.equal(mocks.create.mock.calls[0].arguments[1].type, "online");
++  assert.equal(mocks.updateSlot.mock.calls[0].arguments[2], "booked");
++  assert.equal(mocks.closeVacancy.mock.calls[0].arguments[1].status, "filled");
++});
++
++test("BR-20, BR-24 thông báo cho staff không chứa mức ưu tiên", async (t) => {
++  const { mocks } = arrange(t);
++  await offerService.acceptOffer({ offerId: "7", patientId: 1 });
++  const note = mocks.notify.mock.calls[0].arguments[1];
++  assert.equal(note.recipientRole, "staff");
++  assert.equal(note.kind, "offer_accepted");
++  assert.doesNotMatch(note.message, /urgent|high|normal|ưu tiên/i);
++});
++
++test("AC-05.6 quá hạn: đánh dấu expired rồi commit, không rollback sau commit (RV-02), vẫn trả connection", async (t) => {
++  const { events, mocks } = arrange(t, { offer: { expired: true } });
++  await assert.rejects(offerService.acceptOffer({ offerId: "7", patientId: 1 }), {
++    statusCode: 409,
++    message: "Đề xuất đã hết hạn",
++  });
++  assert.equal(mocks.markExpired.mock.callCount(), 1);
++  assert.deepEqual(events, ["begin", "commit", "release"]);
++  assert.equal(mocks.create.mock.callCount(), 0);
++});
++
++test("AC-05.7 slot không còn trống: rollback, không tạo lịch", async (t) => {
++  const { events, mocks } = arrange(t, { slot: { status: "booked" } });
++  await assert.rejects(offerService.acceptOffer({ offerId: "7", patientId: 1 }), {
++    statusCode: 409,
++    message: "Khung giờ không còn trống",
++  });
++  assert.deepEqual(events, ["begin", "rollback", "release"]);
++  assert.equal(mocks.create.mock.callCount(), 0);
++});
++
++test("AC-05.11 giờ kết thúc đổi cũng bị coi là slot đã thay đổi (BR-23)", async (t) => {
++  arrange(t, { slot: { end_time: "10:00:00" } });
++  await assert.rejects(offerService.acceptOffer({ offerId: "7", patientId: 1 }), {
++    statusCode: 409,
++    message: "Khung giờ đã thay đổi",
++  });
++});
++
++test("AC-05.8 trùng giờ với lịch khác: rollback, không đổi slot", async (t) => {
++  const { events, mocks } = arrange(t, { overlap: true });
++  await assert.rejects(offerService.acceptOffer({ offerId: "7", patientId: 1 }), {
++    statusCode: 409,
++    message: "Bạn đã có lịch trùng giờ",
++  });
++  assert.equal(mocks.updateSlot.mock.callCount(), 0);
++  assert.deepEqual(events, ["begin", "rollback", "release"]);
++});
++
++test("BR-28 lượt chờ không còn waiting: rollback toàn bộ, kể cả lịch vừa tạo", async (t) => {
++  const { events, mocks } = arrange(t, { entryMissing: true });
++  await assert.rejects(offerService.acceptOffer({ offerId: "7", patientId: 1 }), {
++    statusCode: 409,
++    message: "Đề xuất không còn hiệu lực",
++  });
++  assert.deepEqual(events, ["begin", "create", "rollback", "release"]);
++  assert.equal(mocks.notify.mock.callCount(), 0);
++});
++
++test("RV-07 vi phạm chỉ mục duy nhất (23505) đổi thành 409 tiếng Việt và rollback", async (t) => {
++  const { events, mocks } = arrange(t);
++  mocks.create.mock.mockImplementation(async () => {
++    throw Object.assign(new Error('duplicate key value violates unique constraint "one_active_appointment_per_slot"'), {
++      code: "23505",
++    });
++  });
++  await assert.rejects(offerService.acceptOffer({ offerId: "7", patientId: 1 }), (error) => {
++    assert.equal(error.statusCode, 409);
++    assert.equal(error.message, "Khung giờ không còn trống");
++    assert.doesNotMatch(error.message, /duplicate|constraint/);
++    return true;
++  });
++  assert.deepEqual(events, ["begin", "rollback", "release"]);
++});
++
++test("CX-05 lỗi khi đọc lịch sau khi ghi: rollback, không có lịch nào được commit", async (t) => {
++  const { events, mocks } = arrange(t);
++  mocks.detail.mock.mockImplementation(async () => {
++    throw Object.assign(new Error("connection terminated"), { code: "57P01" });
++  });
++  await assert.rejects(offerService.acceptOffer({ offerId: "7", patientId: 1 }), { code: "57P01" });
++  assert.deepEqual(events, ["begin", "create", "rollback", "release"]);
++});
++
++/* ═════════════════════════  Xử lý lỗi của API mới (AC-05.10)  ═════════════════════════ */
++
++function mockResponse() {
++  return {
++    statusCode: null,
++    body: null,
++    status(code) {
++      this.statusCode = code;
++      return this;
++    },
++    json(payload) {
++      this.body = payload;
++      return this;
++    },
++  };
++}
++
++const req = { method: "POST", originalUrl: "/api/offers/7/accept" };
++
++test("AC-05.10 lỗi nghiệp vụ giữ nguyên mã và thông báo tiếng Việt", (t) => {
++  const log = t.mock.method(console, "error", () => {});
++  const res = mockResponse();
++  featureErrorHandler(httpError(409, "Đề xuất đã hết hạn"), req, res, () => {});
++  assert.equal(res.statusCode, 409);
++  assert.deepEqual(res.body, { error: "Đề xuất đã hết hạn" });
++  assert.equal(log.mock.callCount(), 0);
++});
++
++test("AC-05.10 body JSON hỏng trả 400 chung, không lộ thông báo của trình phân tích", (t) => {
++  const res = mockResponse();
++  const parseError = Object.assign(new SyntaxError("Unexpected token n in JSON at position 1"), {
++    status: 400,
++    statusCode: 400,
++    expose: true, // body-parser đánh dấu lỗi 4xx là expose, nên handler không được dựa vào cờ này
++    type: "entity.parse.failed",
++  });
++  t.mock.method(console, "error", () => {});
++  featureErrorHandler(parseError, req, res, () => {});
++  assert.equal(res.statusCode, 400);
++  assert.deepEqual(res.body, { error: "Dữ liệu gửi lên không hợp lệ" });
++});
++
++test("AC-05.9 vi phạm chỉ mục duy nhất lọt tới handler vẫn thành 409, không lộ tên ràng buộc", () => {
++  const res = mockResponse();
++  featureErrorHandler(Object.assign(new Error('duplicate key "one_pending_offer_per_slot"'), { code: "23505" }), req, res, () => {});
++  assert.equal(res.statusCode, 409);
++  assert.doesNotMatch(JSON.stringify(res.body), /duplicate|one_pending/);
++});
++
++test("AC-05.10 lỗi hệ thống trả 500 chung, chi tiết chỉ ghi log", (t) => {
++  const log = t.mock.method(console, "error", () => {});
++  const res = mockResponse();
++  featureErrorHandler(Object.assign(new Error('relation "slot_offers" does not exist'), { code: "42P01" }), req, res, () => {});
++  assert.equal(res.statusCode, 500);
++  assert.deepEqual(res.body, { error: "Lỗi hệ thống, vui lòng thử lại" });
++  assert.equal(log.mock.callCount(), 1);
++  assert.match(log.mock.calls[0].arguments[0], /42P01/);
++});
++
++test("httpError đánh dấu lỗi nghiệp vụ để handler biết thông báo nào được trả cho client", () => {
++  const error = httpError(404, "Không tìm thấy đề xuất");
++  assert.equal(error.statusCode, 404);
++  assert.equal(error.isAppError, true);
++});
+diff --git a/medbook-day3-activity1-dev/doc/specs/waitlist-feature.md b/medbook-day3-activity1-dev/doc/specs/waitlist-feature.md
+new file mode 100644
+index 0000000..bd118fb
+--- /dev/null
++++ b/medbook-day3-activity1-dev/doc/specs/waitlist-feature.md
+@@ -0,0 +1,809 @@
++# Specification Package: Waiting List & Dynamic Rescheduling
++
++> **Dự án:** MedBook · **Chức năng:** Dynamic Appointment Rescheduling & Waiting List Management
++> **Mã tài liệu:** SPEC-01 · **Trạng thái:** Đã chốt, sẵn sàng bàn giao cho phát triển (Day 3)
++> **Tài liệu nguồn:** Requirement Package (`bai-nop/day2/activity1-requirement/`), Architecture Package (`bai-nop/day2/01-impact-analysis.md` đến `05-2-requirement-traceability.md`)
++
++---
++
++Tài liệu này là **đầu vào duy nhất** cho giai đoạn phát triển. Nội dung được tổng hợp và chốt từ Requirement Package và Architecture Package; khi có khác biệt, tài liệu này có hiệu lực cao hơn. Mọi quy tắc ở mục 2 đã đóng băng: thay đổi phải cập nhật tài liệu này trước, sửa code sau.
++
++**Cấu trúc:**
++
++1. Context & Scope
++2. Frozen Business Rules
++3. User Stories & Acceptance Criteria
++4. Data Model
++5. API Contract
++6. Component → File Mapping & Convention
++7. Non-functional Requirements
++8. Open Questions
++9. Handoff Checklist
++
++Phụ lục A: Acceptance Criteria đầy đủ (38 AC).
++
++---
++
++## 1. Context & Scope
++
++### 1.1 Bài toán
++
++Lịch khám thay đổi thường xuyên vào cao điểm (bệnh nhân hủy, bác sĩ đổi lịch làm việc, bệnh viện điều chỉnh kế hoạch), sinh ra nhiều khung giờ trống trong khi nhiều bệnh nhân vẫn đang chờ khám. MedBook chưa có cơ chế lấp khung giờ trống: nhân viên tự rà danh sách chờ ngoài hệ thống, gọi điện từng người, chờ phản hồi rồi đặt lại lịch. Việc này chậm, dễ sai và làm slot bị bỏ trống.
++
++Chức năng mới đưa danh sách chờ vào MedBook và tự động hóa vòng đời: **slot trống → chọn bệnh nhân phù hợp nhất → gửi đề xuất có hạn phản hồi X phút → bệnh nhân chấp nhận / từ chối / không phản hồi → mời người kế tiếp, hoặc để slot cho đặt lịch thường khi hết ứng viên.**
++
++### 1.2 Mục tiêu nghiệp vụ
++
++| Mục tiêu | Cách chức năng đáp ứng | Chỉ số theo dõi (ngưỡng thử nghiệm) |
++|---|---|---|
++| BG-1 Tự động xác định bệnh nhân phù hợp | Offer Engine chọn ứng viên theo BR-02, BR-03, BR-10 | Sai sót điều phối = 0 (không slot nào có 2 lịch hoạt động) |
++| BG-2 Đề xuất khung giờ khám phù hợp | Đề xuất có bác sĩ, phòng, ngày giờ, hạn phản hồi; bệnh nhân chọn hình thức khám | Tỷ lệ chấp nhận ≥ 40% |
++| BG-3 Giảm thời gian điều phối | Không gọi điện; nhân viên chỉ giám sát | Trung vị từ slot trống đến có người nhận ≤ 30 phút; slot phải xử lý tay ≤ 20% |
++| BG-4 Tăng tỷ lệ sử dụng lịch khám | Mời tuần tự, chuyển người kế tiếp tự động | Tỷ lệ lấp slot đủ điều kiện ≥ 50% |
++| BG-5 Cải thiện trải nghiệm bệnh nhân | Xem và phản hồi đề xuất ngay trong ứng dụng | Trung vị thời gian chờ urgent < high < normal |
++
++Các ngưỡng là mục tiêu thử nghiệm, rà lại sau 4 tuần đo (Q-23, `BusinessProblem.md` mục 6).
++
++### 1.3 Actor
++
++| Actor | Vai trò trong chức năng | Đăng nhập |
++|---|---|---|
++| Medical Staff (`staff`) | Thêm bệnh nhân vào danh sách chờ, gán mức ưu tiên, theo dõi danh sách chờ và tiến trình đề xuất, nhận thông báo hết ứng viên | Có |
++| Patient (`patient`) | Xem, chấp nhận (chọn hình thức khám), từ chối đề xuất của chính mình | Có |
++| Doctor | Bị ảnh hưởng gián tiếp; nhân viên báo ngoài hệ thống | Không (BR-E12) |
++| Hệ thống (Offer Engine chạy nền) | Xét slot trống, chọn ứng viên, tạo đề xuất, xử lý hết hạn, chuyển người kế tiếp | Không áp dụng |
++| Admin | Không có vai trò này (BR-E12, Q-24); tham số cấu hình bằng biến môi trường (mục 2.3) | Không |
++
++### 1.4 Phạm vi
++
++**Trong phạm vi MVP:** 7 User Story Must (US-11, US-09, US-04, US-05, US-06, US-10, US-13), chi tiết ở mục 3.
++
++- Nhân viên thêm bệnh nhân vào danh sách chờ theo chuyên khoa, bác sĩ (tùy chọn) và mức ưu tiên; xem danh sách chờ theo thứ tự ưu tiên.
++- Tự động phát hiện slot trống khi hủy lịch hoặc mở lại slot đang chặn; chọn ứng viên; tạo đề xuất; hết hạn và mời người kế tiếp.
++- Bệnh nhân xem, chấp nhận, từ chối đề xuất trong ứng dụng.
++- Nhân viên theo dõi slot trống, trạng thái đề xuất và thông báo trong ứng dụng.
++
++**Ngoài phạm vi MVP:**
++
++| Nội dung | Lý do | Nguồn |
++|---|---|---|
++| Đổi lịch hẹn đã có (US-08, US-16) | MVP chỉ lấp slot trống từ danh sách chờ | Q-15, Q-16 |
++| Thông báo cho bác sĩ (US-17) | Bác sĩ không đăng nhập; nhân viên báo ngoài hệ thống | Q-18, BR-E04 |
++| Màn hình điều chỉnh X (US-18) | Không có vai trò Admin; X là biến môi trường | Q-24 |
++| SMS, email, push | Chỉ thông báo trong ứng dụng | Q-17 |
++| Story Should, Could (US-01, US-02, US-03, US-07, US-12, US-14, US-15) | Luồng chính chạy được khi thiếu; đã chừa điểm mở rộng (Blueprint mục 6) | `PrioritizedBacklog.md` |
++| Sửa các khoảng trống cũ không liên quan (HT-GAP) | Giữ nguyên hành vi 16 endpoint cũ | NT-I |
++| Chạy nhiều bản sao ứng dụng | Một tiến trình, một lệnh `docker compose up` | `03-architecture-decision.md` mục 6 |
++
++### 1.5 Đính chính phạm vi so với mô tả trong tài liệu yêu cầu
++
++Tài liệu yêu cầu mô tả một số thành phần mà hệ thống thật không có. Spec này **không** xây các thành phần đó:
++
++| Mô tả trong tài liệu yêu cầu | Thực tế và cách spec xử lý |
++|---|---|
++| Notification Service / thông báo cho tất cả các bên | **Không có Notification Service.** Không email, SMS, push. Thông báo là dòng trong bảng `notifications`; giao diện hỏi lại 15 giây một lần (BR-20) |
++| Chức năng "Đổi lịch" (BR-E05) | **Không có API đổi lịch** (HT-GAP-21). Chấp nhận đề xuất tạo lịch mới, lịch cũ của bệnh nhân giữ nguyên, bệnh nhân tự hủy nếu muốn (BR-19) |
++| Vai trò Admin, Doctor đăng nhập | Không có; chỉ `patient` và `staff` (BR-E12) |
++| Không đặt hai lịch trùng giờ (BR-E02) | Hệ thống cũ không chặn (HT-GAP-03). Chức năng mới chỉ kiểm trùng giờ trong luồng của mình: lúc chọn ứng viên (BR-17) và lúc chấp nhận (AC-05.8); không sửa luồng đặt lịch cũ |
++| "Rescheduling" trong tên chức năng | MVP chỉ làm danh sách chờ (Q-16) |
++
++### 1.6 Kiến trúc đã chốt
++
++Phương án **B: Transactional outbox trong PostgreSQL + Offer Engine chạy nền trong cùng tiến trình Node** (`03-architecture-decision.md`, 79/100 điểm):
++
++- **Outbox bằng bảng `slot_vacancies`:** khi hủy lịch hoặc mở lại slot từ `booked` sang `available`, một dòng "slot trống" được ghi **trong cùng giao dịch** với thao tác gốc. Không có message broker.
++- **Offer Engine** (`src/workers/offerEngine.js`) chạy bằng `setInterval` mỗi 10 giây trong tiến trình web: đánh dấu đề xuất quá hạn, xét các vacancy `open`, chọn ứng viên, tạo đề xuất. Chỉ gọi repository.
++- **Không giữ slot** khi chờ phản hồi (BR-15): slot vẫn `available`, đặt trực tiếp vẫn được; chấp nhận kiểm lại slot trong giao dịch.
++- **Phân lớp** route → service → repository; service không gọi service khác.
++- **Thứ tự khóa** cho code mới: `slot_vacancies` → `slot_offers` → `slots` → `appointments` (DC-7).
++- **Cờ tắt** `WAITLIST_ENGINE_ENABLED=false` dừng tác vụ nền; đặt, hủy lịch không bị ảnh hưởng.
++
++```mermaid
++flowchart LR
++  subgraph Web["Tiến trình Node (Express)"]
++    R1[Route cũ: hủy lịch, sửa slot] --> S1[appointmentService / slotService]
++    R2[Route mới: waitlist.routes] --> S2[waitlistService / offerService]
++    ENG[offerEngine mỗi 10 giây]
++  end
++  S1 -->|cùng giao dịch| V[(slot_vacancies)]
++  ENG -->|quét| V
++  ENG --> O[(slot_offers)]
++  ENG --> N[(notifications)]
++  S2 --> O
++  S2 --> E[(waitlist_entries)]
++  S2 --> DB[(slots, appointments)]
++  S2 --> N
++```
++
++### 1.7 Lát cắt hiện thực
++
++Chức năng chia thành 10 coding task (`Day03/activity1-development/task-plan.md`). Task được chọn cho Day 3 là **T5** (bệnh nhân chấp nhận đề xuất), kèm T1 (nền dữ liệu) và phần tối thiểu của T7 (API-04) và T9 (nút Nhận) để bệnh nhân dùng được API-05.
++
++| Task | Nội dung | User Story | Endpoint / thành phần | Phụ thuộc |
++|---|---|---|---|---|
++| T1 | Nền tảng dữ liệu: 4 bảng, chỉ mục DC-1 đến DC-4, DC-10 | US-09, US-05, US-10, US-11 | `migrate.js` | |
++| T2 | Ghi slot trống (outbox) khi hủy lịch, mở lại slot | US-09 | HT-API-16, HT-API-11 | T1 |
++| T3 | Staff thêm và xem lượt chờ | US-11, US-13 | API-01, API-02 | T1 |
++| T4 | Offer Engine: chọn ứng viên, tạo đề xuất, đóng vacancy | US-09, US-10 | `offerEngine.js` | T2, T3 |
++| **T5** | **Bệnh nhân chấp nhận đề xuất** | **US-05** | **API-05** | **T1** |
++| T6 | Từ chối, hết hạn, chuyển người kế tiếp | US-06, US-10 | API-06, `offerEngine.js` | T4 |
++| T7 | Xem đề xuất và thông báo | US-04, US-13 | API-03, API-04, API-07 | T1 |
++| T8 | Khởi động engine, cờ tắt | US-10 | `server.js` | T4, T6 |
++| T9 | Giao diện bệnh nhân | US-04, US-05, US-06 | `patient.js` | T5, T6, T7 |
++| T10 | Giao diện nhân viên | US-11, US-13 | `staff.js` | T3, T7 |
++
++### 1.8 Bối cảnh hệ thống hiện tại
++
++Chức năng được xây thêm vào MedBook đang chạy, không viết lại hệ thống.
++
++| Khía cạnh | Hiện trạng | Ảnh hưởng tới chức năng mới |
++|---|---|---|
++| Công nghệ | Node.js, Express 4, PostgreSQL 16 qua `pg` (SQL thuần), giao diện HTML / CSS / JavaScript thuần không bước build; chạy bằng `docker compose up` | Dùng lại đúng ngăn xếp này, không thêm thư viện (RB-02) |
++| Kiến trúc | Một tiến trình web, phân lớp route → service → repository | Offer Engine chạy trong cùng tiến trình (mục 1.6) |
++| Người dùng | Chỉ `patient` và `staff` đăng nhập; bác sĩ là dữ liệu. Xác thực demo bằng header `X-Demo-User-Id`, giả mạo được (HT-GAP-12) | Kiểm chủ sở hữu ở tầng service (BR-E09) |
++| Dữ liệu | 6 bảng. Slot chỉ có `available` / `booked`; lịch hẹn `booked` / `confirmed` / `cancelled`; mỗi slot tối đa 1 lịch hoạt động (`one_active_appointment_per_slot`). Bảng `patients` không có dữ liệu y tế | Mức ưu tiên và mọi dữ liệu danh sách chờ nằm ở bảng mới (mục 4) |
++| Trạng thái `booked` của slot | Dùng chung cho "có lịch hẹn" và "nhân viên chặn giờ" | Không giữ slot (BR-15) nên không thêm nghĩa mới cho `booked` |
++| API | 16 endpoint REST; không có endpoint cho danh sách chờ, đổi lịch hay thông báo | Chỉ thêm endpoint; 16 endpoint cũ giữ hợp đồng (mục 5.4) |
++| Thời điểm slot trở nên trống | Bệnh nhân hoặc nhân viên hủy lịch; nhân viên mở lại slot đang chặn | Hai sự kiện kích hoạt (BR-13) |
++| Những gì chưa có | Tác vụ nền, hàng đợi, thông báo, nhật ký thao tác, đổi lịch | Tự xây Offer Engine; thông báo chỉ trong ứng dụng |
++| Khoảng trống đã biết liên quan | Không chặn trùng giờ (HT-GAP-03); sửa slot kiểm rồi ghi không giao dịch (HT-GAP-10); lỗi 500 lộ thông báo PostgreSQL (HT-GAP-06); seed ghi đè lịch mẫu (HT-GAP-01); máy chủ chạy UTC (HT-GAP-23) | Tự kiểm trùng giờ; đưa sửa slot vào giao dịch (T2); bộ xử lý lỗi riêng; test tránh slot mẫu; so giờ theo `Asia/Ho_Chi_Minh` |
++| Kiểm thử | 14 test tích hợp bằng `node:test` trên PostgreSQL thật | 14 test này là bộ hồi quy, phải luôn đạt |
++| Cổng PostgreSQL | `docker-compose.yml` ánh xạ ra máy thật | Dùng 15432 vì Windows giữ dải cổng chứa 55432 |
++
++### 1.9 Ràng buộc bắt buộc
++
++Vi phạm một ràng buộc thì phần việc được coi là chưa xong, kể cả khi chạy đúng.
++
++| Mã | Ràng buộc | Nguồn | Cách kiểm chứng |
++|---|---|---|---|
++| RB-01 | 16 endpoint cũ giữ nguyên request, response và mã lỗi; 14 test cũ luôn đạt | NT-I | Chạy `tests/api.test.js` không sửa |
++| RB-02 | Không thêm dependency runtime, chỉ `express` và `pg` | NT-II | `package.json` |
++| RB-03 | Phân lớp route → service → repository; route không chứa SQL hay luật nghiệp vụ; service không gọi service khác; Offer Engine chỉ gọi repository | NT-III | Code review |
++| RB-04 | SQL thuần, mọi giá trị qua tham số `$1, $2...`; không ORM | NT-IV | Code review |
++| RB-05 | Đổi `slots.status` trong giao dịch có khóa dòng; đổi trạng thái đề xuất bằng cập nhật có điều kiện; bất biến sống còn có chỉ mục duy nhất làm lớp chặn cuối | NT-V | Mục 4.3; test đồng thời |
++| RB-06 | Không tự đặt quy tắc nghiệp vụ mới; thiếu thông tin thì ghi vào Open Questions | NT-VI | Mục 2, mục 8 |
++| RB-07 | Phát hiện tài liệu sai hoặc thiếu thì sửa tài liệu trước, sửa code sau | NT-VII | Lịch sử thay đổi tài liệu |
++| RB-08 | Mỗi AC có ít nhất 1 test đặt tên theo mã AC; luồng chạm chỉ mục duy nhất có test đồng thời | NT-VIII | Tên test |
++| RB-09 | Không đổi cột, CHECK hay khóa của bảng cũ; chỉ thêm bảng và chỉ mục; migration chạy lại nhiều lần không lỗi | NT-I, NT-V | DDL `create ... if not exists` |
++| RB-10 | Không xây Notification Service, API đổi lịch, vai trò Admin | Mục 1.5 | Danh sách endpoint mục 5.2 |
++| RB-11 | Một tiến trình; Offer Engine nằm trong tiến trình web, không cron, không hàng đợi ngoài | `03-architecture-decision.md` | `server.js`, `offerEngine.js` |
++| RB-12 | Mọi so sánh ngày giờ theo `Asia/Ho_Chi_Minh` | BR-25 | Test slot cách 29 / 31 phút |
++| RB-13 | Lỗi của endpoint mới bằng tiếng Việt, không lộ câu SQL, tên bảng, lỗi phân tích JSON hay stack trace | AC-05.10, SR-06 | Test nhánh 400 / 409 / 500 |
++| RB-14 | Giữ nguyên cơ chế xác thực demo | HT-GAP-12, SR-04 | Không sửa `demoAuth.js` |
++| RB-15 | API cho bệnh nhân không trả mức ưu tiên, thứ hạng, mã lượt chờ | BR-24 | Test kiểm danh sách khóa trả về |
++
++---
++
++## 2. Frozen Business Rules
++
++### 2.1 Quy tắc hiện có phải giữ nguyên
++
++| ID | Quy tắc | Trong hệ thống | Ảnh hưởng tới chức năng mới |
++|---|---|---|---|
++| BR-E01 | Một lịch khám chỉ thuộc 1 bác sĩ | Có (qua slot) | Đề xuất gắn với slot của 1 bác sĩ |
++| BR-E02 | Bệnh nhân không đặt hai lịch trùng giờ | Không (HT-GAP-03) | Chức năng mới tự kiểm trùng giờ (BR-17, AC-05.8) |
++| BR-E03 | Một slot tối đa một bệnh nhân | Có | `one_active_appointment_per_slot` là lớp chặn cuối khi chấp nhận |
++| BR-E04 | Lịch đã xác nhận phải báo bác sĩ | Không | Ngoài MVP (Q-18) |
++| BR-E05 | Nhân viên có thể đổi lịch | Không | Ngoài MVP (Q-16) |
++| BR-E06 | Bệnh nhân chỉ có thể hủy lịch | Có | Chấp nhận đề xuất không đụng lịch cũ (BR-19) |
++| BR-E07 | Chỉ đặt được slot `available`; slot đã đặt bị từ chối 409 | Có | API-05 kiểm `available` sau khi khóa |
++| BR-E08 | Đặt: lịch và slot `booked`; hủy: lịch `cancelled`, slot `available` | Có | Hủy ghi thêm vacancy, hợp đồng không đổi |
++| BR-E09 | Bệnh nhân chỉ thao tác dữ liệu của mình; nhân viên hủy lịch bất kỳ | Có | Kiểm chủ sở hữu đề xuất ở service |
++| BR-E10 | Chỉ nhân viên xác nhận; `cancelled` là trạng thái cuối | Có | Lịch tạo từ đề xuất là `booked`, xác nhận như lịch thường |
++| BR-E11 | Không mở lại slot đang có lịch hoạt động | Có | Giữ nguyên |
++| BR-E12 | Chỉ 2 vai trò `patient`, `staff`; bác sĩ không đăng nhập | Có | Không thêm vai trò |
++
++### 2.2 Quy tắc mới (BR-01 đến BR-28)
++
++Mọi quy tắc dưới đây **đã chốt**; AI Developer không được tự thay đổi. Giá trị số đã tham số hóa (mục 2.3) để rà lại mà không sửa code.
++
++| ID | Quy tắc | Cách hiện thực | Lý do | Nguồn |
++|---|---|---|---|---|
++| BR-01 | Khi một slot trở nên khả dụng, hệ thống tự xác định bệnh nhân phù hợp nhất trong danh sách chờ | Offer Engine xét vacancy `open` cũ nhất bằng `for update skip locked` | Bỏ việc rà soát thủ công | [YC], Q-07 |
++| BR-02 | Tiêu chí: mức ưu tiên y tế, thời gian chờ, chuyên khoa / bác sĩ | Bộ lọc và thứ tự trong truy vấn chọn ứng viên | Theo đề bài | [YC], Q-02, Q-04 |
++| BR-03 | Thứ tự: mức khẩn cấp trước, rồi thời gian đăng ký | `order by` mức (`urgent`, `high`, `normal`), `created_at`, `id` | Ưu tiên nhu cầu y tế, công bằng theo thời gian | Q-03 |
++| BR-04 | Gửi đề xuất; bệnh nhân phản hồi trong X phút | `expires_at = created_at + OFFER_TTL_MINUTES` | Giới hạn thời gian slot đứng chờ | [YC], Q-05 |
++| BR-05 | Từ chối hoặc không phản hồi thì chuyển người kế tiếp | Vacancy vẫn `open`, lượt quét kế tiếp xét lại | Không cần nhân viên thao tác | [YC], Q-11, Q-12 |
++| BR-06 | Phải xử lý xung đột lịch | Áp BR-E02, BR-E03 trong luồng đề xuất | Tránh hai lịch một slot, trùng giờ | [YC], Q-09, Q-13 |
++| BR-07 | Thông báo cho các bên | Bảng `notifications`, hiển thị trong ứng dụng | Theo đề bài, giới hạn bởi BR-20 | [YC], Q-17, Q-18 |
++| BR-08 | 3 mức `urgent` > `high` > `normal`, nhân viên gán theo chỉ định chuyên môn | `check (priority in ('urgent','high','normal'))`; API-01 chỉ `staff` | Hệ thống không có dữ liệu y tế để tự xếp | Q-02 |
++| BR-09 | Hòa tuyệt đối thì theo id lượt chờ tăng dần | Khóa sắp xếp cuối là `id` | Kết quả luôn xác định | Q-03 |
++| BR-10 | Chuyên khoa và bác sĩ đã chọn là điều kiện lọc | `specialization_id` bắt buộc khớp; `doctor_id` null nghĩa là bác sĩ nào cũng được | Đúng nhu cầu khám | Q-04 |
++| BR-11 | X = 15 phút, cấu hình được | `OFFER_TTL_MINUTES=15` | Cân bằng tốc độ lấp slot và cơ hội phản hồi | Q-05 |
++| BR-12 | X tính từ lúc đề xuất hiển thị trong ứng dụng; chuyển người trễ tối đa 60 giây | Đề xuất "hiển thị" khi commit; chu kỳ quét 10 giây | Bệnh nhân không mất lượt khi chưa thể thấy đề xuất | Q-06 |
++| BR-13 | Kích hoạt khi hủy lịch hoặc mở lại slot từ `booked`; slot mới tạo hay vốn trống không kích hoạt | Ghi vacancy trong giao dịch của HT-API-16 và HT-API-11 | Tránh kích hoạt trùng, chỉ xét slot thật sự vừa trống | Q-07 |
++| BR-14 | MVP: nhân viên thêm bệnh nhân vào danh sách chờ | API-01 chỉ `staff` | Nhân viên gán được mức ưu tiên ngay lúc thêm | Q-08 |
++| BR-15 | Không giữ slot khi chờ phản hồi | Slot vẫn `available`; chấp nhận kiểm lại trong giao dịch | Slot chỉ có 2 trạng thái; giữ slot sẽ lẫn với chặn giờ | Q-09 |
++| BR-16 | Từ chối hoặc hết hạn: giữ vị trí chờ, không đề xuất lại đúng slot đó; người vừa hủy slot cũng vậy | Loại theo `slot_offers(vacancy_id, patient_id)` và `slot_vacancies.source_appointment_id` | Tránh mời lặp một người cho một slot | Q-11, Q-12 |
++| BR-17 | Ứng viên trùng giờ bị bỏ qua, kiểm lại khi chấp nhận | Trùng giờ = cùng ngày, `[start, end)` giao nhau, lịch `booked` / `confirmed` | Thực thi BR-E02 trong luồng mới | Q-13 |
++| BR-18 | Mỗi bệnh nhân tối đa một đề xuất còn hiệu lực; slot trống trước xử lý trước | Chỉ mục duy nhất DC-2; quét vacancy theo `created_at` | Công bằng, không ai giữ nhiều slot | Q-14 |
++| BR-19 | Chấp nhận đề xuất không tự hủy lịch cũ | API-05 không ghi lịch cũ | Không có đổi lịch (BR-E06) | Q-15, Q-16 |
++| BR-20 | Thông báo trong ứng dụng cho bệnh nhân và nhân viên; bác sĩ do nhân viên báo | Giao diện hỏi lại 15 giây một lần, đếm ngược 1 giây | Không có Notification Service | Q-17, Q-18 |
++| BR-21 | Không đề xuất khi còn dưới 30 phút tới giờ khám | `OFFER_MIN_LEAD_MINUTES=30`; vacancy đóng `too_late` | Bệnh nhân phải kịp đến | Q-19 |
++| BR-22 | Hết ứng viên: slot giữ `available`, báo nhân viên | Vacancy `exhausted`, thông báo staff | Slot vẫn dùng được qua đặt lịch thường | Q-20 |
++| BR-23 | Không duyệt trước; nhân viên dừng bằng chặn giờ; slot bị sửa giờ thì đề xuất không chấp nhận được | Đề xuất chụp `slot_date`, `slot_start`, `slot_end`; API-05 so với slot hiện tại | Bệnh nhân không nhận giờ khác giờ đã thấy | Q-21 |
++| BR-24 | Chỉ nhân viên thấy mức ưu tiên; lưu vết người gán và thời điểm phản hồi | API cho bệnh nhân chọn cột tường minh; `created_by`, `responded_at` | Mức ưu tiên là dữ liệu sức khỏe | Q-22 |
++| BR-25 | Múi giờ chuẩn `Asia/Ho_Chi_Minh` | `APP_TIMEZONE`; so giờ trong SQL (DC-8) | Máy chủ chạy UTC, giờ slot là giờ Việt Nam | Q-25 |
++| BR-26 | Lượt chờ bắt buộc có bệnh nhân, chuyên khoa, mức ưu tiên; thiếu thì bị bỏ qua | Cột `not null`; API-01 trả 400 khi thiếu | Không xét ứng viên thiếu dữ liệu | Q-26 |
++| BR-27 | Bệnh nhân chọn hình thức khám khi chấp nhận, mặc định trực tiếp | `type`: thiếu trường thì `in_person`; giá trị khác `in_person` / `online` trả 400 | Không đổi âm thầm như HT-GAP-09 | Q-27 |
++| BR-28 | Lượt chờ kết thúc khi chấp nhận thành công | `waiting` → `fulfilled`, đúng 1 dòng, cùng bệnh nhân; không đổi được thì rollback | Không mời tiếp người đã có lịch | Q-28 |
++
++### 2.3 Tham số cấu hình
++
++| Biến môi trường | Mặc định | Ràng buộc | Quy tắc |
++|---|---|---|---|
++| `OFFER_TTL_MINUTES` | 15 | Số nguyên > 0; phải nhỏ hơn `OFFER_MIN_LEAD_MINUTES` | BR-11 |
++| `OFFER_MIN_LEAD_MINUTES` | 30 | Số nguyên > 0 | BR-21 |
++| `ENGINE_INTERVAL_SECONDS` | 10 | 1 đến 59 (để chuyển người ≤ 60 giây) | BR-12, C-2 |
++| `APP_TIMEZONE` | `Asia/Ho_Chi_Minh` | Tên múi giờ IANA | BR-25 |
++| `WAITLIST_ENGINE_ENABLED` | `true` | `true` / `false`; tắt khi chạy test, test gọi một lượt quét trực tiếp | `03-architecture-decision.md` mục 6 |
++| `DATABASE_URL` | `postgres://medbook:medbook@localhost:15432/medbook` | Chuỗi kết nối | Cổng 15432 (mục 1.8) |
++
++---
++
++## 3. User Stories & Acceptance Criteria
++
++### 3.1 Danh sách User Story
++
++| ID | Actor | User Story (rút gọn) | MoSCoW | Acceptance Criteria | Task |
++|---|---|---|---|---|---|
++| US-11 | Staff | Thêm bệnh nhân vào danh sách chờ kèm nhu cầu khám và mức ưu tiên | Must | Chưa viết (OQ-05) | T3 |
++| US-09 | Staff | Bệnh nhân phù hợp nhất được tự xác định và nhận đề xuất khi có slot trống | Must | AC-09.1 đến AC-09.13 | T2, T4 |
++| US-04 | Patient | Nhận đề xuất kèm bác sĩ, thời gian khám, hạn phản hồi | Must | AC-04.1 đến AC-04.4 | T7, T9 |
++| US-05 | Patient | Chấp nhận đề xuất trong thời hạn để có lịch khám | Must | AC-05.1 đến AC-05.11 | T5 |
++| US-06 | Patient | Từ chối đề xuất để slot được chuyển sớm | Must | Dùng AC-10.1, AC-10.10 | T6 |
++| US-10 | Staff | Slot tự chuyển cho người kế tiếp khi từ chối hoặc không phản hồi | Must | AC-10.1 đến AC-10.10 | T4, T6, T8 |
++| US-13 | Staff | Theo dõi danh sách chờ và tiến trình đề xuất | Must | Chưa viết (OQ-05) | T3, T7, T10 |
++| US-01, US-03, US-07, US-12, US-14 | Patient / Staff | Tự đăng ký, rời danh sách, báo hết hiệu lực, sửa mức ưu tiên, báo hết ứng viên | Should | Ngoài MVP | |
++| US-02, US-15 | Patient / Staff | Xem trạng thái lượt chờ, xem kết quả lấp slot | Could | Ngoài MVP | |
++| US-08, US-16, US-17, US-18 | Patient / Staff / Doctor / Admin | Đổi sang slot sớm hơn, nhân viên đổi lịch, báo bác sĩ, chỉnh X | Won't | Ngoài phiên bản này | |
++
++### 3.2 Độ phủ tình huống
++
++| User Story | Happy | Alternative | Exception | Decline | Timeout | Slot không còn | Dữ liệu sai | Conflict | Tổng |
++|---|---|---|---|---|---|---|---|---|---|
++| US-09 | 1 | 4 | 3 | 1 | 1 | 1 | 1 | 1 | 13 |
++| US-05 | 1 | 2 | 2 | 1 | 1 | 1 | 1 | 2 | 11 |
++| US-10 | 1 | 1 | 4 | 0 | 1 | 1 | 1 | 1 | 10 |
++| US-04 | 1 | 1 | 2 | 0 | 0 | 0 | 0 | 0 | 4 |
++| **Tổng** | **4** | **8** | **11** | **2** | **3** | **3** | **3** | **4** | **38** |
++
++### 3.3 Luồng chính dạng Given / When / Then
++
++```gherkin
++Feature: Tự động lấp slot trống từ danh sách chờ
++
++  Background:
++    Given slot S của bác sĩ A (Tim mạch) còn ít nhất 30 phút tới giờ khám (giờ Việt Nam)
++    And P1 có lượt chờ Tim mạch trạng thái "waiting", mức "urgent"
++    And P1 không có lịch trùng giờ S và không có đề xuất "pending" nào khác
++
++  Scenario: Happy Path, slot trống được lấp (AC-09.1, AC-05.1)
++    When lịch hẹn của S bị hủy
++    Then trong vòng 10 giây có đúng 1 đề xuất "pending" cho P1, hạn phản hồi 15 phút
++    And S vẫn "available" (không giữ slot)
++    When P1 chấp nhận đề xuất và chọn hình thức "online"
++    Then có đúng 1 lịch hẹn "booked" của P1 ở S với hình thức online
++    And đề xuất "accepted", lượt chờ "fulfilled", vacancy "filled", nhân viên có 1 thông báo
++
++  Scenario: Decline, người kế tiếp được mời (AC-10.1)
++    Given P1 có đề xuất "pending" cho S và P2 là ứng viên kế tiếp
++    When P1 từ chối
++    Then đề xuất của P1 "declined"; P2 nhận đề xuất mới với thời hạn 15 phút đầy đủ
++    And P1 không bao giờ được đề xuất lại S
++
++  Scenario: Timeout, bệnh nhân không phản hồi (AC-10.2, AC-05.6)
++    Given P1 có đề xuất "pending" cho S
++    When đã quá 15 phút mà P1 không phản hồi
++    Then chậm nhất 60 giây sau hạn, đề xuất "expired" và P2 nhận đề xuất
++    And nếu P1 bấm Nhận sau hạn thì nhận 409 "Đề xuất đã hết hạn"
++
++  Scenario: Exception, không còn ứng viên (AC-09.5, AC-10.4)
++    Given không có lượt chờ nào phù hợp với S
++    When S trở nên khả dụng
++    Then không tạo đề xuất; S giữ "available" và đặt trực tiếp được
++    And vacancy đóng "exhausted", nhân viên có thông báo
++
++  Scenario: Conflict, hai yêu cầu giành S (AC-05.9)
++    Given P1 có đề xuất "pending" cho S
++    When P1 gửi chấp nhận hai lần gần như cùng lúc
++    Then đúng 1 yêu cầu trả 201 và tạo đúng 1 lịch hẹn
++    And yêu cầu còn lại nhận 409, không có lỗi 500
++
++  Scenario: Riêng tư, bệnh nhân không thấy mức ưu tiên (AC-04.2)
++    Given lượt chờ của P1 có mức "urgent"
++    When P1 xem đề xuất của mình
++    Then phản hồi không có mức ưu tiên, thứ hạng, mã lượt chờ
++```
++
++Toàn bộ 38 AC ở Phụ lục A.
++
++---
++
++## 4. Data Model
++
++### 4.1 Tổng quan
++
++Thêm 4 bảng, không thêm cột hay đổi CHECK của 6 bảng cũ. Thêm 1 chỉ mục hiệu năng trên bảng cũ (`appointments(patient_id)`).
++
++```mermaid
++erDiagram
++  patients ||--o{ waitlist_entries : "có"
++  specializations ||--o{ waitlist_entries : "thuộc"
++  doctors |o--o{ waitlist_entries : "chỉ định"
++  users |o--o{ waitlist_entries : "tạo bởi"
++  slots ||--o{ slot_vacancies : "lần trống"
++  appointments |o--o{ slot_vacancies : "lịch nguồn"
++  slot_vacancies ||--o{ slot_offers : "lượt mời"
++  waitlist_entries ||--o{ slot_offers : "nhận"
++  appointments |o--o| slot_offers : "tạo ra"
++  slot_offers |o--o{ notifications : "về"
++  patients |o--o{ notifications : "người nhận"
++```
++
++| Bảng | Mục đích | Quy tắc |
++|---|---|---|
++| `waitlist_entries` (ENT-01) | Lượt chờ của bệnh nhân | BR-08, BR-10, BR-14, BR-24, BR-26, BR-28, C-1 |
++| `slot_vacancies` (ENT-02) | Lần trống: outbox và kết quả từng lần | BR-01, BR-13, BR-16, BR-21, BR-22 |
++| `slot_offers` (ENT-03) | Đề xuất: thuộc 1 vacancy và 1 lượt chờ, có ảnh chụp giờ slot | BR-04, BR-11, BR-12, BR-16, BR-18, BR-23, BR-24 |
++| `notifications` (ENT-04) | Thông báo trong ứng dụng cho bệnh nhân hoặc vai trò staff | BR-07, BR-20, BR-22, C-3 |
++
++### 4.2 DDL (PostgreSQL 16, nối vào cuối `src/db/migrate.js`)
++
++```sql
++create table if not exists waitlist_entries (
++  id serial primary key,
++  patient_id integer not null references patients(id),
++  specialization_id integer not null references specializations(id),
++  doctor_id integer references doctors(id),
++  priority varchar(10) not null check (priority in ('urgent', 'high', 'normal')),
++  status varchar(20) not null default 'waiting' check (status in ('waiting', 'fulfilled', 'removed')),
++  created_by integer references users(id),
++  created_at timestamptz not null default now()
++);
++
++create table if not exists slot_vacancies (
++  id serial primary key,
++  slot_id integer not null references slots(id),
++  reason varchar(20) not null check (reason in ('cancelled', 'reopened')),
++  source_appointment_id integer references appointments(id),
++  status varchar(20) not null default 'open'
++    check (status in ('open', 'filled', 'exhausted', 'too_late', 'slot_taken')),
++  created_at timestamptz not null default now(),
++  closed_at timestamptz
++);
++
++create table if not exists slot_offers (
++  id serial primary key,
++  vacancy_id integer not null references slot_vacancies(id),
++  slot_id integer not null references slots(id),
++  waitlist_entry_id integer not null references waitlist_entries(id),
++  patient_id integer not null references patients(id),
++  status varchar(20) not null default 'pending'
++    check (status in ('pending', 'accepted', 'declined', 'expired', 'invalidated')),
++  slot_date date not null,
++  slot_start time not null,
++  slot_end time not null,
++  created_at timestamptz not null default now(),
++  expires_at timestamptz not null,
++  responded_at timestamptz,
++  appointment_id integer references appointments(id)
++);
++
++create table if not exists notifications (
++  id serial primary key,
++  recipient_patient_id integer references patients(id),
++  recipient_role varchar(20) check (recipient_role in ('staff')),
++  kind varchar(40) not null,
++  offer_id integer references slot_offers(id),
++  vacancy_id integer references slot_vacancies(id),
++  message text not null,
++  created_at timestamptz not null default now(),
++  check ((recipient_patient_id is null) <> (recipient_role is null))
++);
++
++-- DB tạo trước khi có cột slot_end vẫn nâng cấp được
++alter table slot_offers add column if not exists slot_end time;
++
++-- DC-1, DC-2
++create unique index if not exists one_pending_offer_per_slot
++  on slot_offers(slot_id) where status = 'pending';
++create unique index if not exists one_pending_offer_per_patient
++  on slot_offers(patient_id) where status = 'pending';
++-- DC-3
++create unique index if not exists one_open_vacancy_per_slot
++  on slot_vacancies(slot_id) where status = 'open';
++-- DC-4 (C-1)
++create unique index if not exists one_waiting_entry_per_patient_specialization
++  on waitlist_entries(patient_id, specialization_id) where status = 'waiting';
++-- DC-10
++create index if not exists waitlist_entries_status_specialization
++  on waitlist_entries(status, specialization_id);
++create index if not exists slot_offers_vacancy_patient on slot_offers(vacancy_id, patient_id);
++create index if not exists appointments_patient on appointments(patient_id);
++```
++
++**Quyết định mô hình dữ liệu:**
++- Mức ưu tiên lưu dạng chữ (`urgent`, `high`, `normal`) cho dễ đọc khi giám sát; thứ tự sắp xếp viết tường minh trong SQL.
++- Đề xuất chụp ngày, giờ bắt đầu, giờ kết thúc của slot lúc tạo, để phát hiện slot bị sửa giờ (BR-23).
++- Thông báo có đúng một loại người nhận: một bệnh nhân hoặc vai trò `staff` (CHECK cuối bảng).
++- Không xóa dữ liệu lượt chờ, vacancy, đề xuất: trạng thái cuối được giữ để đo Success Criteria.
++
++### 4.3 Ràng buộc toàn vẹn và đồng thời
++
++| Mã | Bất biến / cơ chế | Lớp chặn ở CSDL hoặc code | Rule / AC |
++|---|---|---|---|
++| DC-1 | Mỗi slot tối đa 1 đề xuất `pending` | `one_pending_offer_per_slot` | AC-09.7 |
++| DC-2 | Mỗi bệnh nhân tối đa 1 đề xuất `pending` | `one_pending_offer_per_patient` | BR-18, AC-09.12 |
++| DC-3 | Mỗi slot tối đa 1 vacancy `open`; ghi outbox `on conflict do nothing` | `one_open_vacancy_per_slot` | BR-13 |
++| DC-4 | Mỗi bệnh nhân 1 lượt `waiting` mỗi chuyên khoa | `one_waiting_entry_per_patient_specialization` | C-1 |
++| DC-5 | Một slot một lịch hoạt động (đã có) | `one_active_appointment_per_slot` | BR-E03 |
++| DC-6 | Đổi trạng thái đề xuất không đọc rồi ghi | `update ... where id = $1 and status = 'pending' returning ...` hoặc khóa dòng trước | AC-10.7 |
++| DC-7 | Thứ tự khóa cho code mới | `slot_vacancies` → `slot_offers` → `slots` → `appointments` | D-1 |
++| DC-8 | So giờ khám theo một múi giờ | `(date + start_time) at time zone 'Asia/Ho_Chi_Minh'` so với `now()` | BR-21, BR-25 |
++| DC-9 | Hết hạn idempotent | Câu lệnh hết hạn chỉ đổi dòng còn `pending` | AC-10.8 |
++| DC-10 | Chỉ mục phục vụ chọn ứng viên | 3 chỉ mục thường ở mục 4.2 | HT-GAP-15 |
++
++### 4.4 Trạng thái
++
++| Đối tượng | Giá trị (cột) | Nhãn hiển thị |
++|---|---|---|
++| Đề xuất `slot_offers.status` | `pending`, `accepted`, `declined`, `expired`, `invalidated` | Đang chờ phản hồi, Đã nhận, Đã từ chối, Đã hết hạn, Không còn hiệu lực |
++| Lượt chờ `waitlist_entries.status` | `waiting`, `fulfilled`, `removed` | Đang chờ, Đã có lịch, Đã rời danh sách |
++| Vacancy `slot_vacancies.status` | `open`, `filled`, `exhausted`, `too_late`, `slot_taken` | Đang xét, Đã lấp, Hết ứng viên, Sát giờ, Slot đã có người / bị chặn |
++| Lý do vacancy `reason` | `cancelled`, `reopened` | Hủy lịch, Mở lại slot |
++| Slot | `available`, `booked` (không thêm trạng thái mới) | Như hiện tại |
++
++```mermaid
++stateDiagram-v2
++  [*] --> pending: Offer Engine tạo đề xuất (EVT-02)
++  pending --> accepted: API-05 chấp nhận hợp lệ
++  pending --> declined: API-06 từ chối
++  pending --> expired: quá expires_at (lượt quét hoặc lúc bấm Nhận)
++  pending --> invalidated: slot bị đặt, chặn hoặc sửa giờ
++  accepted --> [*]
++  declined --> [*]: mời người kế tiếp
++  expired --> [*]: mời người kế tiếp
++  invalidated --> [*]: đóng vacancy slot_taken
++```
++
++| Entity | Từ → Đến | Ai gây ra | Điều kiện |
++|---|---|---|---|
++| `slot_vacancies` | (mới) → `open` | Hủy lịch, mở lại slot | Slot `booked` → `available` |
++| `slot_vacancies` | `open` → `filled` | API-05 | Chấp nhận thành công |
++| `slot_vacancies` | `open` → `exhausted` / `too_late` / `slot_taken` | Offer Engine | Hết ứng viên / dưới 30 phút / slot không còn trống |
++| `waitlist_entries` | `waiting` → `fulfilled` | API-05 | Chấp nhận thành công (BR-28) |
++| `waitlist_entries` | `waiting` → `removed` | Chừa cho US-03 | |
++
++### 4.5 Seed
++
++`seed.js` không seed 4 bảng mới và không đổi (tránh lặp HT-GAP-01). Test của chức năng mới tạo dữ liệu riêng và không dùng slot mẫu 1 đến 12 (SR-11). Dữ liệu demo tạo bằng lệnh `npm run demo:offer -- [patientId] [minutes]`: tạo slot 3 ngày sau không giao giờ với slot của bác sĩ và lịch của bệnh nhân, một lượt chờ, một vacancy và một đề xuất `pending`.
++
++---
++
++## 5. API Contract
++
++### 5.1 Quy ước chung
++
++| Nội dung | Giá trị |
++|---|---|
++| Base path | `/api` |
++| Xác thực | Header `X-Demo-User-Id: <users.id>`. Thiếu: `401 { "error": "Thiếu tài khoản demo" }` |
++| Phân quyền | Sai vai trò: `403 { "error": "Không đủ quyền" }` |
++| Định dạng | Request JSON; thành công `{ "data": ... }`; lỗi `{ "error": "<thông báo tiếng Việt>" }` |
++| Ngày, giờ | Ngày `YYYY-MM-DD`, giờ `HH:MI` (giờ Việt Nam, BR-25); mốc thời gian (`expiresAt`, `createdAt`...) là ISO 8601 UTC |
++| Lỗi chung của endpoint mới | Body không phải JSON: `400 "Dữ liệu gửi lên không hợp lệ"`; vi phạm chỉ mục duy nhất chưa bắt riêng: `409 "Khung giờ không còn trống"`; lỗi khác: `500 "Lỗi hệ thống, vui lòng thử lại"`. Không trả chi tiết SQL |
++| Thứ tự kiểm lỗi | Body → xác thực → vai trò → định dạng mã (400) → tồn tại (404) → chủ sở hữu (403) → dữ liệu đầu vào (400) → trạng thái trong giao dịch (409) |
++
++### 5.2 Danh mục endpoint mới
++
++| Mã | Method, path | Role | Request | Response thành công | Mã lỗi | US / BR |
++|---|---|---|---|---|---|---|
++| API-01 | `POST /api/waitlist` | staff | `{ patientId, specializationId, doctorId?, priority }` | `201 { data: entry }` | 400 "Thiếu thông tin bắt buộc", "Mức ưu tiên không hợp lệ", "Bác sĩ không thuộc chuyên khoa đã chọn"; 404 "Không tìm thấy bệnh nhân", "Không tìm thấy chuyên khoa", "Không tìm thấy bác sĩ"; 409 "Bệnh nhân đã có lượt chờ cho chuyên khoa này" | US-11; BR-08, BR-14, BR-26, C-1 |
++| API-02 | `GET /api/waitlist?specializationId=&status=` | staff | | `200 { data: [entry] }` theo thứ tự BR-03, kèm mức ưu tiên | 400 "Trạng thái không hợp lệ" | US-13; BR-03, BR-24 |
++| API-03 | `GET /api/offers?date=` | staff | `date` là ngày slot | `200 { data: [vacancy kèm danh sách đề xuất] }` | 400 "Ngày không hợp lệ" | US-13; BR-22, BR-24 |
++| API-04 | `GET /api/my-offers` | patient | | `200 { data: [offer] }`, tối đa 20, đề xuất còn hiệu lực đứng đầu rồi mới nhất trước. Trường: `id`, `status`, `doctorName`, `specialization`, `room`, `date`, `startTime`, `endTime`, `expiresAt`, `createdAt`, `respondedAt`, `appointmentId`. Đề xuất `pending` đã quá hạn trả `expired` (không ghi DB) | 403 "Không đủ quyền" (staff gọi) | US-04; BR-20, BR-24, BR-E09 |
++| API-05 | `POST /api/offers/:id/accept` | patient | `{ type? }` (`in_person` / `online`; thiếu trường thì `in_person`) | `201 { data: appointment }`, cùng dạng phần tử của `GET /api/my-appointments` | Xem bảng 5.3 | US-05; BR-15, BR-17, BR-19, BR-23, BR-27, BR-28 |
++| API-06 | `POST /api/offers/:id/decline` | patient | `{}` | `200 { data: offer }` (`declined`) | 400 "Mã đề xuất không hợp lệ"; 404 "Không tìm thấy đề xuất"; 403 "Không đủ quyền"; 409 "Đề xuất đã hết hạn", "Đề xuất không còn hiệu lực" | US-06; BR-05, BR-16 |
++| API-07 | `GET /api/notifications` | patient, staff | | `200 { data: [notification] }` của chính bệnh nhân, hoặc của vai trò staff; mới nhất trước | | US-04, US-13; BR-20, BR-24, C-3 |
++
++Câu thông báo của API-01, 02, 03, 06, 07 theo văn phong hệ thống; được chỉnh câu chữ khi làm task nhưng giữ mã HTTP và điều kiện.
++
++### 5.3 Mã lỗi của API-05 theo thứ tự kiểm
++
++| # | HTTP | `error` | Khi nào | AC |
++|---:|---|---|---|---|
++| 1 | 400 | Dữ liệu gửi lên không hợp lệ | Body không phải JSON | AC-05.10 |
++| 2 | 401 | Thiếu tài khoản demo / Tài khoản demo không hợp lệ / Không tìm thấy tài khoản demo | Middleware sẵn có | |
++| 3 | 403 | Không đủ quyền | Không phải `patient` | AC-05.4 |
++| 4 | 400 | Mã đề xuất không hợp lệ | `id` không phải số nguyên dương 1 đến 2147483647 | AC-05.10 |
++| 5 | 404 | Không tìm thấy đề xuất | Không tồn tại | AC-05.10 |
++| 6 | 403 | Không đủ quyền | Đề xuất của bệnh nhân khác (kiểm trước giao dịch: chủ sở hữu không đổi) | AC-05.4 |
++| 7 | 400 | Hình thức khám không hợp lệ | `type` có mặt nhưng khác `in_person` / `online` (kể cả `null`, `""`) | AC-05.10, BR-27 |
++| 8 | 409 | Đề xuất đã hết hạn | Trạng thái `expired`; hoặc còn `pending` nhưng `expires_at <= now()` (đổi luôn thành `expired`) | AC-05.6 |
++| 9 | 409 | Đề xuất không còn hiệu lực | `accepted`, `declined`, `invalidated` | AC-05.5, AC-05.9 |
++| 10 | 409 | Khung giờ không còn trống | Slot không `available`, hoặc vi phạm chỉ mục duy nhất | AC-05.7, AC-05.9 |
++| 11 | 409 | Khung giờ đã thay đổi | Ngày, giờ bắt đầu hoặc giờ kết thúc khác ảnh chụp | AC-05.11 |
++| 12 | 409 | Bạn đã có lịch trùng giờ | Có lịch `booked` / `confirmed` cùng ngày, khoảng giờ giao nhau | AC-05.8 |
++| 13 | 409 | Đề xuất không còn hiệu lực | Lượt chờ không còn `waiting` hoặc không thuộc bệnh nhân này; rollback | BR-28 |
++| 14 | 500 | Lỗi hệ thống, vui lòng thử lại | Lỗi ngoài dự kiến; chi tiết chỉ ghi log | AC-05.10 |
++
++**Hiệu ứng khi thành công** (một giao dịch, khóa theo DC-7): slot `booked`; tạo lịch `booked` đúng `type`; đề xuất `accepted` (ghi `responded_at`, `appointment_id`); lượt chờ `fulfilled`; vacancy `filled` (ghi `closed_at`); 1 thông báo staff loại `offer_accepted`, không chứa mức ưu tiên. Lịch được đọc lại trong giao dịch trước `commit`.
++
++### 5.4 Ví dụ payload
++
++Dữ liệu chỉ mang tính minh họa.
++
++```http
++GET /api/my-offers
++X-Demo-User-Id: 1
++```
++
++```json
++{ "data": [ {
++  "id": 1, "status": "pending",
++  "doctorName": "BS. Phạm Mạnh Hùng", "specialization": "Tim mạch", "room": "A-201",
++  "date": "2099-05-10", "startTime": "09:00", "endTime": "09:30",
++  "expiresAt": "<thời điểm tạo + 15 phút>", "createdAt": "<thời điểm tạo>",
++  "respondedAt": null, "appointmentId": null } ] }
++```
++
++```http
++POST /api/offers/1/accept
++X-Demo-User-Id: 1
++Content-Type: application/json
++
++{ "type": "online" }
++```
++
++```json
++{ "data": {
++  "id": 3, "patientId": 1, "patientName": "Nguyễn Minh An", "patientPhone": "0901 000 001",
++  "slotId": 13, "status": "booked", "type": "online", "createdAt": "<thời điểm tạo lịch>",
++  "doctorId": 1, "doctorName": "BS. Phạm Mạnh Hùng", "specialization": "Tim mạch", "room": "A-201",
++  "date": "2099-05-10", "startTime": "09:00", "endTime": "09:30" } }
++```
++
++```text
++POST /api/offers/1/accept (lần hai)          → 409 {"error":"Đề xuất không còn hiệu lực"}
++POST /api/offers/1/accept (bệnh nhân khác)   → 403 {"error":"Không đủ quyền"}
++POST /api/offers/1/accept (body "{not json") → 400 {"error":"Dữ liệu gửi lên không hợp lệ"}
++GET  /api/my-offers (staff)                  → 403 {"error":"Không đủ quyền"}
++```
++
++```http
++POST /api/waitlist
++X-Demo-User-Id: 2
++Content-Type: application/json
++
++{ "patientId": 1, "specializationId": 1, "doctorId": null, "priority": "urgent" }
++```
++
++```json
++{ "data": { "id": 5, "patientId": 1, "specializationId": 1, "doctorId": null,
++  "priority": "urgent", "status": "waiting", "createdAt": "<thời điểm tạo>" } }
++```
++
++### 5.5 Endpoint cũ: hợp đồng giữ nguyên, hành vi nội bộ bổ sung
++
++| Endpoint | Request / response / mã lỗi | Hành vi bổ sung |
++|---|---|---|
++| HT-API-16 `POST /api/appointments/:id/cancel` | Không đổi | Ghi vacancy `cancelled` (kèm `source_appointment_id`) trong cùng giao dịch hủy, `on conflict do nothing`; chọn ứng viên chạy sau, ngoài giao dịch này (AC-09.11) |
++| HT-API-11 `PUT /api/slots/:id` | Không đổi (thứ tự lỗi giữ nguyên) | Kiểm tra và ghi đưa vào một giao dịch có khóa dòng (HT-GAP-10); khi `booked` → `available` ghi vacancy `reopened` |
++| HT-API-12 `POST /api/appointments` | Không đổi | Slot có đề xuất `pending` vẫn `available` nên đặt trực tiếp được (BR-15); đề xuất đó sẽ `invalidated` ở lượt quét kế tiếp |
++| HT-API-06 đến HT-API-09 | Không đổi | Slot có đề xuất `pending` vẫn hiện là trống |
++| Mọi endpoint cũ | Không đổi | Bộ xử lý lỗi mới chỉ gắn cho `/api/offers`, `/api/my-offers`, `/api/waitlist`, `/api/notifications` |
++
++### 5.6 Tác vụ nền Offer Engine
++
++Mỗi lượt (mặc định 10 giây), mỗi bước bọc `try / catch`, ghi log và không dừng vòng lặp (SR-07):
++
++| Bước | Việc làm | Kết quả |
++|---|---|---|
++| 1 | Đề xuất `pending` có `expires_at <= now()` → `expired` bằng câu lệnh có điều kiện (DC-9); ghi thông báo bệnh nhân | EVT-05 |
++| 2 | Lấy vacancy `open` cũ nhất bằng `for update skip locked`; mỗi vacancy một giao dịch | |
++| 3 | Khóa slot. Slot không còn `available` → đề xuất `pending` của vacancy (nếu có) `invalidated` + thông báo; vacancy `slot_taken` | EVT-06, EVT-07 |
++| 4 | Còn dưới `OFFER_MIN_LEAD_MINUTES` tới giờ khám (DC-8) → vacancy `too_late` | EVT-07 |
++| 5 | Vacancy đã có đề xuất `pending` → bỏ qua lượt này | |
++| 6 | Chọn ứng viên: lượt `waiting`, đúng chuyên khoa, đúng bác sĩ nếu có; loại người đang có đề xuất `pending`, người đã có đề xuất cho vacancy này, người vừa hủy slot (`source_appointment_id`), người trùng giờ; sắp theo BR-03, BR-09 | |
++| 7 | Không còn ứng viên → vacancy `exhausted` + thông báo staff. Có ứng viên → tạo đề xuất (chụp ngày giờ slot, `expires_at = now() + X`) + thông báo bệnh nhân | EVT-07 / EVT-02 |
++
++Khi tiến trình khởi động lại, lượt quét đầu tiên xử lý bù đề xuất quá hạn (AC-10.8). `server.js` xuất hàm chạy một lượt để test gọi trực tiếp, không chờ đồng hồ.
++
++---
++
++## 6. Component → File Mapping & Convention
++
++### 6.1 Ánh xạ thành phần
++
++| Thành phần | File | Loại | Trách nhiệm | Task |
++|---|---|---|---|---|
++| CMP-01 Migration | `src/db/migrate.js` | Sửa | Nối DDL mục 4.2, idempotent | T1 |
++| CMP-02 Repository lượt chờ | `src/repositories/waitlistRepository.js` | Mới | Thêm, liệt kê theo BR-03, kết thúc lượt chờ (`markFulfilled`) | T3, T5 |
++| CMP-03 Repository đề xuất | `src/repositories/offerRepository.js` | Mới | Đọc, khóa, đổi trạng thái có điều kiện, hết hạn hàng loạt, liệt kê cho bệnh nhân | T4, T5, T6, T7 |
++| CMP-04 Repository vacancy | `src/repositories/vacancyRepository.js` | Mới | Ghi outbox, lấy vacancy `open` bằng `skip locked`, khóa, đóng | T2, T4, T5 |
++| CMP-05 Repository thông báo | `src/repositories/notificationRepository.js` | Mới | Ghi, liệt kê theo người nhận | T5, T7 |
++| CMP-06 Service danh sách chờ | `src/services/waitlistService.js` | Mới | API-01, API-02, API-03 | T3, T7 |
++| CMP-07 Service đề xuất | `src/services/offerService.js` | Mới | API-04, API-05, API-06, API-07 | T5, T6, T7 |
++| CMP-08 Offer Engine | `src/workers/offerEngine.js` | Mới | Mục 5.6; chỉ gọi repository | T4, T6 |
++| CMP-09 Route | `src/routes/waitlist.routes.js` | Mới | API-01 đến API-07, `demoAuth`, `requireRole`, không ghép `...req.body` | T3, T5, T6, T7 |
++| CMP-10 Hủy lịch | `src/services/appointmentService.js` | Sửa | `cancelAppointment` ghi vacancy trước `commit` | T2 |
++| CMP-11 Sửa slot | `src/services/slotService.js` | Sửa | `updateSlot` vào giao dịch có khóa dòng; ghi vacancy khi `booked` → `available` | T2 |
++| CMP-12 Khởi động | `server.js` | Sửa | Gắn router và CMP-16 trước handler 404 `/api`; khởi động CMP-08 nếu cờ bật | T5, T8 |
++| CMP-13 Giao diện bệnh nhân | `public/index.html`, `js/views/patient.js`, `js/main.js`, `js/ui.js`, `js/state.js`, `styles.css` | Sửa | Khu "Đề xuất cho tôi" ở đầu trang: đếm ngược, chọn hình thức khám, Nhận / Từ chối, khóa nút khi đang gửi, hỏi lại 15 giây | T9 |
++| CMP-14 Giao diện nhân viên | `public/js/views/staff.js`, `index.html` | Sửa | Form thêm lượt chờ, bảng danh sách chờ, tiến trình đề xuất, thông báo | T10 |
++| CMP-15 Test tích hợp | `tests/waitlist.test.js` | Mới | Test đặt tên theo mã AC, test đồng thời | Mọi task |
++| CMP-16 Xử lý lỗi | `src/middleware/featureErrorHandler.js` | Mới | Lỗi nghiệp vụ trả đúng thông báo; body hỏng 400; 23505 → 409; còn lại 500 tiếng Việt | T5 |
++| CMP-17 Test đơn vị | `tests/waitlist.unit.test.js` | Mới | Mock repository và kết nối: thứ tự kiểm, commit, rollback, release | T5 |
++| CMP-18 Dữ liệu demo | `scripts/demo-offer.js`, script `demo:offer` | Mới | Tạo đề xuất demo khi chưa có Offer Engine | T5 |
++| Repository cũ | `appointmentRepository.js`, `slotRepository.js` | Sửa (chỉ thêm) | `hasOverlappingActive`; `findDetailedById(id, client?)`; `findForUpdate` trả thêm ngày giờ | T5 |
++| Lỗi dùng chung | `src/errors.js` | Sửa | `httpError` gắn cờ `isAppError` (không dùng `expose` vì body-parser cũng đặt) | T5 |
++| Cấu hình | `src/db/pool.js`, `docker-compose.yml`, `package.json` | Sửa | Cổng 15432; script `test` chạy tuần tự, `test:coverage`, `demo:offer`; không thêm dependency | T5 |
++| Tài liệu | `README.md`, `MEDBOOK.md`, `doc/data-model.md`, `doc/backend-flows.md` | Sửa | Bảng mới, luồng mới, cách chạy demo | Mọi task |
++
++**Không sửa (cố ý):** `src/middleware/demoAuth.js`, `requireRole.js`, `src/services/authService.js`, `src/repositories/doctorRepository.js`, `userRepository.js`, `src/routes/auth.routes.js`, `doctors.routes.js`, `appointments.routes.js`, `src/utils/validate.js`, `src/db/seed.js`, `tests/api.test.js`, `public/js/api.js`, `public/js/views/login.js`, `Dockerfile`.
++
++### 6.2 Quy ước lập trình
++
++| Nội dung | Quy ước |
++|---|---|
++| Phân lớp | Route chỉ đọc request, gọi service, trả `{ data }`; service chứa quy tắc và giao dịch; repository chỉ chạy SQL. Service không gọi service khác |
++| Truy cập dữ liệu | SQL thuần qua `pg`, luôn tham số hóa; chọn cột tường minh, đổi tên sang camelCase ngay trong SQL |
++| Giao dịch | `client = await pool.getClient()`, `begin` / `commit`, `rollback` trong `catch`, `release` trong `finally` (mẫu `bookAppointment`, ADR-004); repository nhận `client` khi chạy trong giao dịch |
++| Đồng thời | Khóa `select ... for update` theo DC-7; Offer Engine dùng `skip locked`; đổi trạng thái có điều kiện `where status = 'pending'` |
++| Lỗi | `httpError(status, message)` tiếng Việt cho lỗi dự kiến; lỗi khác để CMP-16 xử lý |
++| Đầu vào | Kiểm định dạng trước khi chạm SQL; không ghép `...req.body` |
++| Thời gian | So giờ theo `Asia/Ho_Chi_Minh` trong SQL; mốc thời gian `timestamptz` |
++| Đặt tên | File `camelCase.js`; bảng, cột `snake_case`; JSON `camelCase`; trạng thái lưu tiếng Anh, nhãn hiển thị tiếng Việt |
++| Truy vết | Chú thích mã BR / AC / DC ở chỗ hiện thực quy tắc |
++| Kiểm thử | `node:test`, chạy tuần tự trên PostgreSQL thật; mỗi test tự tạo dữ liệu, không dùng slot mẫu 1 đến 12; 14 test cũ phải đạt |
++| Phong cách | CommonJS, dấu chấm phẩy, ESLint `eslint:recommended` không lỗi |
++
++---
++
++## 7. Non-functional Requirements
++
++| ID | Nhóm | Yêu cầu | Ngưỡng | Cơ chế | Cách kiểm | Nguồn |
++|---|---|---|---|---|---|---|
++| NFR-01 | Độ trễ | Slot trống được xử lý (tạo đề xuất hoặc đóng vacancy) | ≤ 1 chu kỳ quét, mặc định 10 giây; tối đa 60 giây | CMP-08 chạy mỗi `ENGINE_INTERVAL_SECONDS` | Test gọi một lượt quét và kiểm kết quả (T4) | C-2, BR-12 |
++| NFR-02 | Độ trễ | Chuyển người kế tiếp sau khi hết hạn hoặc từ chối | ≤ 60 giây | Như NFR-01 | Test hết hạn rồi chạy một lượt quét (T6) | BR-12 |
++| NFR-03 | Thời hạn | Thời hạn phản hồi X | 15 phút, cấu hình `OFFER_TTL_MINUTES`; hết hạn được chặn ở thời điểm chấp nhận, không đợi lượt quét | API-05 kiểm `expires_at` sau khi khóa | AC-05.6 (test tích hợp và unit) | BR-11, SR-03 |
++| NFR-04 | Đồng thời | Một slot có tối đa một lịch hoạt động; bên thua nhận 409 tiếng Việt, không 500 | 0 slot có hai lịch hoạt động | DC-1, DC-5, DC-6, DC-7 | AC-05.9: hai yêu cầu song song, đúng một 201 | BR-E03, SR-01 |
++| NFR-05 | Đồng thời | Không deadlock giữa luồng mới và luồng cũ | Thứ tự khóa cố định | DC-7 `slot_vacancies` → `slot_offers` → `slots` → `appointments` | Rà code; test đồng thời | D-1, SR-10 |
++| NFR-06 | Nhất quán | Chấp nhận đề xuất là nguyên tử | Lỗi ở bất kỳ bước nào thì không bảng nào đổi | Một giao dịch, rollback khi lỗi, luôn trả kết nối | Unit test rollback, release | NT-V |
++| NFR-07 | Bảo mật | Bệnh nhân chỉ thao tác, chỉ xem đề xuất của mình | 403 khi sai chủ, sai vai trò | Kiểm chủ sở hữu ở service; `requireRole` | AC-04.3, AC-05.4 | BR-E09, SR-04 |
++| NFR-08 | Riêng tư | Không lộ mức ưu tiên, thứ hạng cho bệnh nhân | 0 trường nhạy cảm trong API-04, API-05, thông báo bệnh nhân | Chọn cột tường minh trong repository | AC-04.2 kiểm danh sách khóa trả về | BR-24, SR-05 |
++| NFR-09 | Xử lý lỗi | Không lộ chi tiết kỹ thuật | 100% lỗi của API mới là thông báo tiếng Việt; không có câu SQL, tên bảng, lỗi phân tích JSON | Kiểm đầu vào trước SQL; CMP-16 | AC-05.10; test body hỏng; unit test lỗi DB | HT-GAP-06, SR-06 |
++| NFR-10 | Tương thích | Không phá hệ thống cũ | 16 endpoint, 14 test cũ giữ nguyên; không thêm dependency ngoài `express`, `pg` | Chỉ thêm endpoint, bảng, chỉ mục; migrate idempotent | Bộ test cũ chạy lại; so `package.json` | NT-I, NT-II |
++| NFR-11 | Thời gian | Mọi phép so giờ khám theo một múi giờ | `Asia/Ho_Chi_Minh` | DC-8; giao diện hiển thị theo giờ Việt Nam | AC-09.9, slot cách 29 và 31 phút (test của T4) | BR-25, SR-12 |
++| NFR-12 | Khả dụng | Khởi động lại không mất trạng thái, xử lý bù đề xuất quá hạn | Lượt quét đầu sau khởi động | Trạng thái chỉ nằm trong DB; DC-9 | AC-10.8 (test của T8) | SR-08 |
++| NFR-13 | Vận hành | Tắt nhanh tính năng mà không ảnh hưởng đặt, hủy lịch | Một biến môi trường | `WAITLIST_ENGINE_ENABLED=false` | Chạy ứng dụng với cờ tắt, test cũ vẫn qua (T8) | `03-architecture-decision.md` mục 6 |
++| NFR-14 | Trải nghiệm | Bệnh nhân thấy đề xuất mới mà không tải lại trang | Hỏi lại 15 giây một lần; đếm ngược mỗi giây | CMP-13 | Kiểm thủ công trên giao diện | BR-20, SR-02 |
++| NFR-15 | Quy mô | Tải thấp, một bệnh viện, một tiến trình | Không đặt chỉ tiêu tải; truy vấn chọn ứng viên có chỉ mục | DC-10 | Rà kế hoạch truy vấn khi có số liệu | R-15, `03-architecture-decision.md` mục 1 |
++
++Độ sẵn sàng (uptime) chưa có chỉ tiêu: case study không cho số liệu, và tiến trình chưa có chính sách tự khởi động lại (OQ-01).
++
++---
++
++## 8. Open Questions
++
++Các vấn đề dưới đây **cố ý nằm ngoài phạm vi implement** của MVP. AI Developer hiện thực đúng theo cột "Giá trị dùng trong MVP" và không tự thay đổi. Không câu nào chặn phát triển.
++
++| ID | Câu hỏi | Giá trị dùng trong MVP | Người quyết định | Tác động nếu thay đổi | Thời hạn |
++|---|---|---|---|---|---|
++| OQ-01 | Chỉ tiêu độ sẵn sàng; có thêm `restart: unless-stopped` cho container không (SR-08) | Chưa có; khởi động lại thì lượt quét đầu xử lý bù | IT vận hành | Một dòng trong `docker-compose.yml` | T8 |
++| OQ-02 | Có sửa seed ghi đè lịch mẫu khi khởi động lại không (SR-11, HT-GAP-01) | Không sửa; test và demo tránh slot mẫu | IT | Sửa `seed.js` thành upsert không ghi đè | Việc riêng ngoài tính năng |
++| OQ-03 | Có luật nâng mức ưu tiên theo thời gian chờ không (SR-13) | Không; đo thời gian chờ theo mức | Lãnh đạo chuyên môn | Business Rule mới, sửa truy vấn chọn ứng viên | Sau 4 tuần đo |
++| OQ-04 | Có kênh SMS / email cho mức `urgent` không (SR-02, Q-17) | Chỉ trong ứng dụng | Business Owner | Thêm Notification Service, dependency mới | Sau 4 tuần đo |
++| OQ-05 | AC riêng cho US-06, US-11, US-13 | Chưa có; test của T3, T6, T10 dựa trên Blueprint và AC-10.1, AC-10.10 | Nhóm phát triển, Medical Staff | Thêm test theo AC mới | Trước khi làm T3, T6, T10 |
++| OQ-06 | Giá trị X, ngưỡng sát giờ, kênh thông báo có phù hợp thực tế không (Q-05, Q-17, Q-19) | X = 15 phút, sát giờ 30 phút, trong ứng dụng | Medical Staff, Patient | Đổi biến môi trường | Sau 4 tuần đo |
++| OQ-07 | Mức ưu tiên và quyền xem có đạt yêu cầu chuyên môn, pháp chế không (Q-02, Q-22) | 3 mức, chỉ staff thấy, lưu người tạo | Chuyên môn y tế, pháp chế | Đổi CHECK, thêm bảng lưu vết (US-12) | Trước khi dùng dữ liệu thật |
++| OQ-08 | Khi bệnh nhân bấm Nhận một đề xuất đã quá hạn, có ghi thông báo "hết hạn" không | Không; bệnh nhân đã nhận 409 ngay. Thông báo EVT-05 do lượt quét ghi | Nhóm phát triển | Thêm 1 dòng thông báo trong `acceptOffer` | T6 |
++
++---
++
++## 9. Handoff Checklist
++
++| # | Tiêu chí | Trạng thái | Bằng chứng |
++|---|---|---|---|
++| 1 | Phạm vi trong / ngoài rõ ràng, có đính chính so với tài liệu yêu cầu | ☑ Đạt | Mục 1.4, 1.5, 1.8 |
++| 2 | Business Rules đã đóng băng, mỗi quy tắc có mã, cách hiện thực, lý do và nguồn quyết định | ☑ Đạt | Mục 2 (12 BR-E, 28 BR) |
++| 3 | Story Must có AC dạng Given / When / Then | ☑ Đạt một phần | Mục 3.1, Phụ lục A (4 story, 38 AC); US-06, US-11, US-13 ghi ở OQ-05 |
++| 4 | AC phủ Happy Path, Alternative, Exception, Decline, Timeout, Slot không còn, Dữ liệu sai, Conflict cho luồng chính | ☑ Đạt | Mục 3.2, 3.3 |
++| 5 | Data Model có DDL chạy được, ràng buộc toàn vẹn và trạng thái | ☑ Đạt | Mục 4.2, 4.3, 4.4 |
++| 6 | API Contract có method, path, role, request, response, mã lỗi và ví dụ payload | ☑ Đạt | Mục 5.2, 5.3, 5.4 |
++| 7 | Hành vi của endpoint cũ được mô tả, hợp đồng giữ nguyên | ☑ Đạt | Mục 5.5 |
++| 8 | Mỗi thành phần ánh xạ tới file cụ thể; có danh sách file không sửa | ☑ Đạt | Mục 6.1 |
++| 9 | Quy ước lập trình và ràng buộc kỹ thuật được nêu rõ | ☑ Đạt | Mục 1.9, 6.2 |
++| 10 | NFR có ngưỡng đo được và cách kiểm chứng | ☑ Đạt | Mục 7 (NFR-01 đến NFR-15) |
++| 11 | Open Questions nằm ngoài phạm vi implement, có người quyết định và giá trị dùng trong MVP | ☑ Đạt | Mục 8 |
++| 12 | Truy vết hai chiều Business Rule ↔ User Story ↔ AC ↔ API ↔ file | ☑ Đạt | Cột truy vết ở mục 2.2, 3.1, 5.2, 6.1; ma trận cuối Phụ lục A |
++
++**Kết luận:** Specification Package đủ điều kiện bàn giao cho giai đoạn phát triển. Task hiện thực đầu tiên: T5, kèm T1 (mục 1.7).
++
++---
++
++## Phụ lục A: Acceptance Criteria đầy đủ
++
++Ký hiệu: S là slot đang xét; P1, P2, P3 là bệnh nhân trong danh sách chờ theo thứ tự BR-03; X là thời hạn phản hồi, 15 phút (Q-05). "Đề xuất còn hiệu lực": đã gửi, chưa được chấp nhận hay từ chối, chưa quá X. Cột cuối ghi quyết định (Q) mà AC dựa vào; "Không cần" nghĩa là chỉ dựa trên quy tắc có sẵn.
++
++### User Story ID: US-09
++
++"Là nhân viên, tôi muốn bệnh nhân phù hợp nhất được tự động xác định và nhận đề xuất khi có khung giờ trống, để không phải rà soát và so sánh thủ công."
++
++| AC ID | Loại tình huống | Given | When | Then | Business Rule | Quyết định áp dụng |
++| --- | --- | --- | --- | --- | --- | --- |
++| AC-09.1 | Happy Path | S đang có lịch hẹn. P1 khẩn cấp hơn P2 nhưng đăng ký sau P2; cả hai phù hợp với S | Lịch hẹn của S bị hủy | Lịch cũ `cancelled`. Đúng một đề xuất cho S được tạo, gửi P1, có đủ bác sĩ, ngày giờ khám và hạn phản hồi. P2 không có đề xuất cho S | BR-01, BR-03, BR-04, BR-E08 | Q-02, Q-04, Q-07 |
++| AC-09.2 | Alternative | P1 và P2 cùng mức khẩn cấp, cùng phù hợp; P1 đăng ký trước | Lịch hẹn của S bị hủy | Đề xuất được gửi cho P1 | BR-03 | Q-02, Q-07 |
++| AC-09.3 | Alternative | S bị nhân viên chặn giờ, không có lịch hẹn; P1 phù hợp | Nhân viên mở lại S | Đúng một đề xuất cho S được gửi P1 | BR-01, BR-E11 | Q-07 |
++| AC-09.4 | Conflict (trùng giờ) | P1 có lịch hoạt động trùng giờ S; P2 phù hợp và không trùng | S trở nên khả dụng | P1 không nhận đề xuất; P2 nhận đề xuất | BR-06, BR-E02 | Q-13 |
++| AC-09.5 | Exception (không có ứng viên) | Danh sách chờ rỗng, hoặc không ai phù hợp chuyên khoa/bác sĩ với S | S trở nên khả dụng | Không đề xuất nào được tạo; S vẫn `available` và đặt trực tiếp được | BR-02, BR-E07 | Q-04, Q-20 |
++| AC-09.6 | Decline | P1 đã từ chối đề xuất cho S; P2 phù hợp | Hệ thống chọn lại ứng viên cho S | P1 không được chọn lại cho S; P2 được chọn | BR-05 | Q-11 |
++| AC-09.7 | Timeout | Đề xuất cho S đã gửi P1 và còn hiệu lực | Chưa hết X | Không bệnh nhân nào khác có đề xuất còn hiệu lực cho S. Khi quá X, đề xuất của P1 không còn hiệu lực | BR-04, BR-05 | Q-05, Q-06 |
++| AC-09.8 | Slot không còn khả dụng | S vừa trống nhưng đã được đặt trực tiếp trước khi đề xuất được tạo | Hệ thống xử lý S | Không tạo đề xuất cho S; lịch vừa đặt không bị thay đổi | BR-E03, BR-E07 | Không cần |
++| AC-09.9 | Exception (sát giờ) | Còn 29 phút tới giờ khám của S, hoặc giờ khám đã qua; P1 phù hợp | S trở nên khả dụng | Không tạo đề xuất cho S | BR-01 | Q-19, Q-25 |
++| AC-09.10 | Invalid data | Lượt chờ của P1 thiếu mức ưu tiên hoặc thiếu chuyên khoa; P2 hợp lệ | S trở nên khả dụng | Việc thiếu dữ liệu của P1 không làm dừng xử lý S; P1 bị bỏ qua và P2 nhận đề xuất | BR-02, BR-26 | Q-26 |
++| AC-09.11 | Exception (lỗi nội bộ) | Bước chọn ứng viên gặp lỗi | Bệnh nhân hoặc nhân viên hủy lịch của S | Việc hủy vẫn thành công như hiện tại: lịch `cancelled`, S `available` | BR-E08 | Không cần |
++| AC-09.12 | Alternative (nhiều slot) | P1 đang có đề xuất còn hiệu lực cho slot khác; P1 và P2 đều phù hợp với S | S trở nên khả dụng | P1 không nhận thêm đề xuất; P2 nhận đề xuất cho S | BR-18 | Q-14 |
++| AC-09.13 | Alternative (người vừa hủy) | P1 ở danh sách chờ và vừa hủy chính lịch của S; P2 phù hợp | Hệ thống chọn ứng viên cho S | P1 không được đề xuất S; P2 nhận đề xuất | BR-16 | Q-11 |
++
++### User Story ID: US-05
++
++"Là bệnh nhân, tôi muốn chấp nhận đề xuất trong thời hạn, để có lịch khám ở khung giờ đó."
++
++| AC ID | Loại tình huống | Given | When | Then | Business Rule | Quyết định áp dụng |
++| --- | --- | --- | --- | --- | --- | --- |
++| AC-05.1 | Happy Path | P1 có đề xuất còn hiệu lực cho S, S chưa có lịch hoạt động, P1 không có lịch trùng giờ | P1 chấp nhận | Đúng một lịch hẹn `booked` của P1 ở S; S chuyển `booked`; lịch xuất hiện trong "Lịch của tôi", hình thức khám đúng lựa chọn của P1 (mặc định trực tiếp); đề xuất không dùng lại được; lượt chờ của P1 kết thúc | BR-04, BR-E08, BR-E10 | Q-27, Q-28 |
++| AC-05.2 | Alternative | Như AC-05.1, còn 1 giây tới hạn | P1 chấp nhận và hệ thống nhận được trước hạn | Kết quả như AC-05.1 | BR-04 | Q-05, Q-06 |
++| AC-05.3 | Alternative | P1 có lịch hoạt động khác **không** trùng giờ S | P1 chấp nhận | Lịch mới được tạo như AC-05.1. Lịch cũ giữ nguyên | BR-E02, BR-19 | Q-15 |
++| AC-05.4 | Exception (sai chủ) | Đề xuất còn hiệu lực thuộc P1 | P2 gửi chấp nhận đề xuất đó | Từ chối vì không đủ quyền; không tạo lịch; đề xuất của P1 giữ nguyên hiệu lực | BR-E09 (áp dụng nguyên tắc chỉ thao tác dữ liệu của mình) | Không cần |
++| AC-05.5 | Decline | P1 đã từ chối đề xuất cho S | P1 gửi chấp nhận chính đề xuất đó | Từ chối, báo đề xuất không còn hiệu lực; không tạo lịch cho P1 | BR-05 | Không cần |
++| AC-05.6 | Timeout | Đề xuất của P1 đã quá X | P1 gửi chấp nhận | Từ chối, báo đề xuất đã hết hạn; không tạo lịch cho P1, kể cả khi S vẫn trống | BR-04, BR-05 | Q-05 |
++| AC-05.7 | Slot không còn khả dụng | Đề xuất của P1 chưa quá X nhưng S đã có lịch hoạt động của người khác hoặc bị nhân viên chặn giờ | P1 chấp nhận | Từ chối, báo khung giờ không còn; không tạo lịch; lịch của người kia và trạng thái S không đổi | BR-06, BR-E03, BR-E07 | Q-09 |
++| AC-05.8 | Conflict (trùng giờ) | Sau khi nhận đề xuất, P1 tự đặt lịch khác trùng giờ S | P1 chấp nhận đề xuất | Từ chối, báo trùng giờ; không tạo lịch ở S; lịch vừa đặt giữ nguyên | BR-06, BR-E02 | Không cần |
++| AC-05.9 | Conflict (đồng thời) | Đề xuất còn hiệu lực cho S | Hai yêu cầu giành S đến gần như cùng lúc (P1 gửi hai lần, hoặc P1 chấp nhận và người khác đặt trực tiếp) | S có đúng một lịch hoạt động; yêu cầu còn lại nhận thông báo từ chối rõ ràng, không phải lỗi hệ thống | BR-E03, HT-BR-08 | Không cần |
++| AC-05.10 | Invalid data | P1 đã đăng nhập | P1 gửi chấp nhận với mã đề xuất thiếu, sai định dạng hoặc không tồn tại; hoặc hình thức khám không thuộc `in_person` / `online`; hoặc nội dung gửi lên không đọc được | Từ chối bằng thông báo tiếng Việt, không lộ chi tiết kỹ thuật; không dữ liệu nào thay đổi | Quy ước thông báo lỗi (`context/boi-canh-chung/10-nguyen-tac-va-rang-buoc.md`) | Không cần |
++| AC-05.11 | Exception (slot bị sửa giờ) | Đề xuất của P1 còn trong hạn; nhân viên đã sửa giờ của S | P1 chấp nhận | Từ chối, báo khung giờ đã thay đổi; không tạo lịch | BR-23 | Q-21 |
++
++### User Story ID: US-04
++
++"Là bệnh nhân, tôi muốn nhận được đề xuất khung giờ kèm bác sĩ, thời gian khám và hạn phản hồi, để kịp quyết định."
++
++Bổ sung khi hiện thực T5: API-05 chỉ dùng được khi bệnh nhân thấy được đề xuất, nên làm kèm API-04 và khu "Đề xuất cho tôi" (phần tối thiểu của T7, T9). AC bám Blueprint API-04, CMP-13 và các quy tắc đã chốt, không thêm quy tắc mới.
++
++| AC ID | Loại tình huống | Given | When | Then | Business Rule | Quyết định áp dụng |
++| --- | --- | --- | --- | --- | --- | --- |
++| AC-04.1 | Happy Path | P1 có đề xuất còn hiệu lực cho S | P1 mở ứng dụng | Đề xuất hiện ở đầu trang của P1, không phải tìm trong menu; có bác sĩ, chuyên khoa, phòng, ngày và giờ khám, hạn phản hồi theo giờ Việt Nam kèm thời gian còn lại, lựa chọn hình thức khám (mặc định trực tiếp) và nút Nhận. Giao diện tự hỏi lại định kỳ nên đề xuất mới hiện ra mà không phải tải lại trang | BR-04, BR-20, BR-25, BR-27 | Q-05, Q-17, Q-27 |
++| AC-04.2 | Exception (dữ liệu nhạy cảm) | Như AC-04.1, lượt chờ của P1 có mức ưu tiên `urgent` | P1 xem đề xuất của mình | Không thấy mức ưu tiên, thứ hạng, mã lượt chờ hay bất kỳ thông tin nào của bệnh nhân khác | BR-24 | Q-22 |
++| AC-04.3 | Exception (quyền) | Đề xuất còn hiệu lực thuộc P1; P2 không có đề xuất | P2 xem đề xuất của mình; nhân viên gọi chức năng xem đề xuất của bệnh nhân | P2 thấy danh sách rỗng, không thấy đề xuất của P1; nhân viên bị từ chối vì không đủ quyền | BR-E09, BR-E12 | Không cần |
++| AC-04.4 | Alternative (không có, hoặc đã đóng) | (a) P1 không có đề xuất nào; (b) đề xuất của P1 đã quá X nhưng lượt quét chưa chạy; (c) P1 vừa chấp nhận đề xuất | P1 xem đề xuất của mình | (a) Báo "Chưa có đề xuất nào cho bạn". (b) Đề xuất hiện là "đã hết hạn", không còn nút Nhận. (c) Đề xuất hiện là "đã nhận" và cho biết lịch đã có trong "Lịch của tôi" | BR-04, BR-28 | Q-05, Q-28 |
++
++### User Story ID: US-10
++
++"Là nhân viên, tôi muốn khung giờ tự chuyển cho bệnh nhân kế tiếp khi người trước từ chối hoặc không phản hồi, để không phải gọi lần lượt từng người."
++
++| AC ID | Loại tình huống | Given | When | Then | Business Rule | Quyết định áp dụng |
++| --- | --- | --- | --- | --- | --- | --- |
++| AC-10.1 | Happy Path (Decline) | P1 có đề xuất còn hiệu lực cho S; P2 là người kế tiếp phù hợp | P1 từ chối | Đề xuất của P1 đóng ở trạng thái từ chối; P2 nhận đề xuất mới cho S với thời hạn X đầy đủ; nhân viên không phải thao tác | BR-05 | Q-05, Q-11 |
++| AC-10.2 | Timeout | P1 có đề xuất cho S và không phản hồi; P2 phù hợp | Quá X | Đề xuất của P1 hết hạn; P2 nhận đề xuất mới chậm nhất 60 giây sau hạn; nhân viên không phải thao tác | BR-04, BR-05, BR-12 | Q-05, Q-06 |
++| AC-10.3 | Alternative | P2 đã có lịch trùng giờ S; P3 phù hợp | P1 từ chối hoặc hết hạn | P2 bị bỏ qua; P3 nhận đề xuất | BR-05, BR-06 | Q-13 |
++| AC-10.4 | Exception (hết ứng viên) | P1 là ứng viên phù hợp duy nhất | P1 từ chối | Không tạo đề xuất mới; S vẫn `available` và đặt trực tiếp được | BR-05, BR-E07 | Q-11, Q-20 |
++| AC-10.5 | Exception (hết hạn, một ứng viên) | P1 là ứng viên phù hợp duy nhất và không phản hồi | Quá X | Đề xuất của P1 hết hạn. S không được đề xuất lại cho P1, vẫn `available`; nhân viên được báo khi có US-14 | BR-05, BR-16, BR-22 | Q-12 |
++| AC-10.6 | Slot không còn khả dụng | S đã có lịch hoạt động hoặc bị chặn giờ; P2 phù hợp | P1 từ chối hoặc hết hạn | Không tạo đề xuất cho P2; trạng thái S không đổi | BR-E03, BR-E07 | Q-09 |
++| AC-10.7 | Conflict (đồng thời) | Đề xuất của P1 vừa chạm hạn | P1 chấp nhận đúng lúc hệ thống cho hết hạn | Chỉ một kết quả: P1 có lịch và không ai nhận đề xuất mới, hoặc đề xuất hết hạn và P2 nhận đề xuất. Không bao giờ xảy ra cả hai | BR-05, BR-E03 | Không cần |
++| AC-10.8 | Exception (gián đoạn) | P1 có đề xuất còn hiệu lực; hệ thống dừng và chạy lại sau khi quá X | Hệ thống hoạt động trở lại | Đề xuất của P1 được coi là hết hạn và S được chuyển đúng một lần, chậm nhất 60 giây sau khi hoạt động lại | BR-05 | Q-05, Q-06 |
++| AC-10.9 | Exception (sát giờ) | Khi P1 hết hạn, S còn dưới 30 phút tới giờ khám | Hệ thống xét người kế tiếp | Không tạo đề xuất mới; S giữ `available` | BR-05 | Q-19, Q-20 |
++| AC-10.10 | Invalid data | Đề xuất không tồn tại, không thuộc P1, hoặc đã đóng | P1 gửi từ chối | Từ chối yêu cầu bằng thông báo rõ ràng; không chuyển người kế tiếp; không dữ liệu nào thay đổi | BR-05, BR-E09 | Không cần |
++
++### Ma trận truy vết User Story → Acceptance Criteria
++
++| User Story | AC chính | AC liên quan ở story khác | Tổng AC chính |
++|---|---|---|---|
++| US-09 | AC-09.1 đến AC-09.13 | AC-10.3, AC-10.6 | 13 |
++| US-05 | AC-05.1 đến AC-05.11 | AC-04.4, AC-10.7 | 11 |
++| US-10 | AC-10.1 đến AC-10.10 | AC-09.6, AC-09.7, AC-05.6 | 10 |
++| US-04 | AC-04.1 đến AC-04.4 | AC-05.1 | 4 |
++| US-06 | Dùng AC-10.1, AC-10.10 | AC-05.5, AC-09.6 | 0 |
++| US-11, US-13 | Chưa có (OQ-05) | AC-09.10 | 0 |
++
++**Tổng:** 4 User Story có AC riêng, 38 Acceptance Criteria.
